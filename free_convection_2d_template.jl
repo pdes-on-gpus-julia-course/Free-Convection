@@ -88,12 +88,12 @@ using LinearAlgebra
                 # strain rates
                 @. ε̇xx = (Vx[2:end, :] - Vx[1:(end-1), :]) / dx
                 @. ε̇yy = (Vy[:, 2:end] - Vy[:, 1:(end-1)]) / dy
-                @. ε̇xy = ((Vy[1:(end-1), 2:end] + Vy[2:end, 2:end]) - (Vy[1:(end-1), 1:(end-1)] + Vy[2:end, 1:(end-1)])) / (2dy)
+                @. ε̇xy = 0.5 * ((Vx[2:(end-1), 2:end] - Vx[2:(end-1), 1:(end-1)]) / dy + (Vy[2:end, 2:(end-1)] - Vy[1:(end-1), 2:(end-1)]) / dx)
                 @. θ̇ = ε̇xx + ε̇yy
                 # stresses
                 @. P = P0 - δ * θ̇ # hint: augmented-Lagrangian pressure, computed from P0 and θ̇
-                @. τxx = 2η * ε̇xx
-                @. τyy = 2η * ε̇yy
+                @. τxx = 2η * ε̇xx[:, 2:(end-1)]
+                @. τyy = 2η * ε̇yy[2:(end-1), :]
                 @. τxy = 2η * ε̇xy
                 # compute residual
                 @. Rx = (τxx[2:end, :] - τxx[1:(end-1), :]) / dx +
