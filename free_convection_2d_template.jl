@@ -107,7 +107,6 @@ using LinearAlgebra
                 @. Ry = (τyy[:, 2:end] - τyy[:, 1:(end-1)]) / dy +
                     (τxy[2:end, :] - τxy[1:(end-1), :]) / dx -
                     (P[2:(end-1), 2:end] - P[2:(end-1), 1:(end-1)]) / dy + ρgα * (T[2:(end-1), 1:(end-1)] + T[2:(end-1), 2:end]) / 2
-                # @. Ry = ... # hint: the buoyancy term needs T averaged to the Vy locations
                 # check convergence
                 if iter % nchck == 0
                     err = max(maximum(abs, Rx), maximum(abs, Ry))
@@ -146,24 +145,16 @@ using LinearAlgebra
         Δtd = min(dx, dy)^2 / λ_ρCp / 4.1
         Δt = min(Δta, Δtd)
         # advection step
-        # ▷ F_x^r = max(Vx[3:end-1, I], 0)·T[I, I] + min(Vx[3:end-1, I], 0)·T[3:end, I]
-        @. Fxr = max(Vx[3:end-1, 2:end-1], 0) * T[2:end-1, 2:end-1] + min(Vx[3:end-1, 2:end-1], 0) * T[3:end, 2:end-1]
-        # ▷ F_x^l = max(Vx[2:end-2, I], 0)·T[1:end-2, I] + min(Vx[2:end-2, I], 0)·T[I, I]
-        @. Fxl = max(Vx[2:end-2, 2:end-1], 0) * T[1:end-2, 2:end-1] + min(Vx[2:end-2, 2:end-1], 0) * T[2:end-1, 2:end-1]
-        # ▷ F_y^r = max(Vy[I, 3:end-1], 0)·T[I, I] + min(Vy[I, 3:end-1], 0)·T[I, 3:end]
-        @. Fyr = max(Vy[2:end-1, 3:end-1], 0) * T[2:end-1, 2:end-1] + min(Vy[2:end-1, 3:end-1], 0) * T[2:end-1, 3:end]
-        # ▷ F_y^l = max(Vy[I, 2:end-2], 0)·T[I, 1:end-2] + min(Vy[I, 2:end-2], 0)·T[I, I]
-        @. Fyl = max(Vy[2:end-1, 2:end-2], 0) * T[2:end-1, 1:end-2] + min(Vy[2:end-1, 2:end-2], 0) * T[2:end-1, 2:end-1]
-        # ▷ T[I, I] -= Δt·((F_x^r - F_x^l)/dx + (F_y^r - F_y^l)/dy)  (all fluxes from the old T)
-        @. T[2:end-1, 2:end-1] -= Δt * ((Fxr - Fxl) / dx + (Fyr - Fyl) / dy)
+        @. Fxr = max(Vx[3:(end-1), 2:(end-1)], 0) * T[2:(end-1), 2:(end-1)] + min(Vx[3:(end-1), 2:(end-1)], 0) * T[3:end, 2:(end-1)]
+        @. Fxl = max(Vx[2:(end-2), 2:(end-1)], 0) * T[1:(end-2), 2:(end-1)] + min(Vx[2:(end-2), 2:(end-1)], 0) * T[2:(end-1), 2:(end-1)]
+        @. Fyr = max(Vy[2:(end-1), 3:(end-1)], 0) * T[2:(end-1), 2:(end-1)] + min(Vy[2:(end-1), 3:(end-1)], 0) * T[2:(end-1), 3:end]
+        @. Fyl = max(Vy[2:(end-1), 2:(end-2)], 0) * T[2:(end-1), 1:(end-2)] + min(Vy[2:(end-1), 2:(end-2)], 0) * T[2:(end-1), 2:(end-1)]
+        @. T[2:(end-1), 2:(end-1)] -= Δt * ((Fxr - Fxl) / dx + (Fyr - Fyl) / dy)
         # heat diffusion flux
-        # ▷ q_x = -k·(T[2:end, 2:end-1] - T[1:end-1, 2:end-1])/dx  # ▷? k = λ_ρCp (thermal diffusivity)
-        @. qTx = -λ_ρCp * (T[2:end, 2:end-1] - T[1:end-1, 2:end-1]) / dx
-        # ▷ q_y = -k·(T[2:end-1, 2:end] - T[2:end-1, 1:end-1])/dy
-        @. qTy = -λ_ρCp * (T[2:end-1, 2:end] - T[2:end-1, 1:end-1]) / dy
+        @. qTx = -λ_ρCp * (T[2:end, 2:(end-1)] - T[1:(end-1), 2:(end-1)]) / dx
+        @. qTy = -λ_ρCp * (T[2:(end-1), 2:end] - T[2:(end-1), 1:(end-1)]) / dy
         # diffusion step
-        # ▷ T[2:end-1, 2:end-1] -= Δt·((q_x[2:end, :] - q_x[1:end-1, :])/dx + (q_y[:, 2:end] - q_y[:, 1:end-1])/dy)
-        @. T[2:end-1, 2:end-1] -= Δt * ((qTx[2:end, :] - qTx[1:end-1, :]) / dx + (qTy[:, 2:end] - qTy[:, 1:end-1]) / dy)
+        @. T[2:(end-1), 2:(end-1)] -= Δt * ((qTx[2:end, :] - qTx[1:(end-1), :]) / dx + (qTy[:, 2:end] - qTy[:, 1:(end-1)]) / dy)
         # boundary conditions
         @. T[:, 1] = ΔT / 2
         @. T[:, end] = -ΔT / 2
