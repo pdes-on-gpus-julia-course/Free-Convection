@@ -100,7 +100,8 @@ end
     return
 end
 
-@views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000, do_visu=true, output_convergence=false, niter_debug=10)
+@views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000, 
+    do_visu=true, output_convergence=false, niter_debug=10,save_to=None)
     # physics
     lx = 20.0                     # m
     ly = 10.0                     # m
@@ -267,12 +268,23 @@ end
             plt[3] = Array(T)[nx÷2, :, :]
             recordframe!(anim)
         end
+
+        # Save result
+        if save_to == "pvd"
+            vtk_grid("out/free_convection_3d_xpu/T_$(lpad(it,4,'0'))", xc, yc, zc) do vtk
+                vtk["T"] = Array(T)
+                pvd[it * dt] = vtk
+            end
+        end
+
     end
+    # Save result
     if do_visu save("free_convection_3d_xpu.mp4", anim) end
+    
     return Array(T)
 end
 
 # if abspath(PROGRAM_FILE) == @__FILE__
 #     free_convection_3d()
 # end
-free_convection_3d(output_convergence=false)
+free_convection_3d(nt=100,output_convergence=false,save_to="pvd")
