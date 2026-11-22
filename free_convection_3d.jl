@@ -2,6 +2,9 @@ using CairoMakie
 using Printf
 using LinearAlgebra
 
+using Random
+Random.seed!(1234)
+
 @views function free_convection_3d()
     # physics
     lx = 20.0                     # m
@@ -153,7 +156,7 @@ using LinearAlgebra
                 if iter % nchck == 0
                     err = max(maximum(abs, Rx), maximum(abs, Ry), maximum(abs, Rz))
                     if err < εtol
-                        @printf("  converged in %.1f × N iterations\n", iter / nx)
+                        # @printf("  converged in %.1f × N iterations\n", iter / nx)
                         break
                     end
                 end
