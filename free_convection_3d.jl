@@ -79,6 +79,8 @@ Random.seed!(1234)
     @views @. T[:, end, :] = -ΔT / 2
     @views @. T[1, :, :] = T[2, :, :]
     @views @. T[end, :, :] = T[end-1, :, :]
+    @views @. T[:,:,1] = T[:,:,2]
+    @views @. T[:,:,end] = T[:,:,end-1]
     # heat diffusion flux
     qTx = zeros(nx-1, ny-2, nz-2)
     qTy = zeros(nx-2, ny-1, nz-2)
