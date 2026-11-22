@@ -37,9 +37,9 @@ Random.seed!(1234)
     # Powell-Hestenes parameter
     δ = 10η
     # preconditioner: 2 / Gershgorin row sum of the Stokes operator
-    Qx = inv(4η / dx^2 + 2η / dy^2 + 2η / dz^2 + 2δ / dx^2 + 2(η + δ) / (dx * dy) + 2(η + δ) / (dx * dz))
-    Qy = inv(2η / dx^2 + 4η / dy^2 + 2η / dz^2 + 2δ / dy^2 + 2(η + δ) / (dx * dy) + 2(η + δ) / (dy * dz))
-    Qz = inv(2η / dx^2 + 2η / dy^2 + 4η / dz^2 + 2δ / dz^2 + 2(η + δ) / (dx * dz) + 2(η + δ) / (dy * dz))
+    Qx = inv(4η*_dx^2 + 2η*_dy^2 + 2η*_dz^2 + 2δ*_dx^2 + 2(η + δ)*_dx*_dy + 2(η + δ)*_dx*_dz)
+    Qy = inv(2η*_dx^2 + 4η*_dy^2 + 2η*_dz^2 + 2δ*_dy^2 + 2(η + δ)*_dx*_dy + 2(η + δ)*_dy*_dz)
+    Qz = inv(2η*_dx^2 + 2η*_dy^2 + 4η*_dz^2 + 2δ*_dz^2 + 2(η + δ)*_dx*_dz + 2(η + δ)*_dy*_dz)
     # initialisation
     P = zeros(nx, ny, nz)     # pressure
     P0 = zeros(nx, ny, nz)     # pressure history
