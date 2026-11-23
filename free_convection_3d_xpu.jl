@@ -1,7 +1,7 @@
 using CairoMakie
 using Printf
 using LinearAlgebra
-
+using WriteVTK
 # const USE_GPU = parse(Bool, get(ENV, "USE_GPU", "false"))
 USE_GPU=true
 @static if USE_GPU
@@ -101,7 +101,7 @@ end
 end
 
 @views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000, 
-    do_visu=true, output_convergence=false, niter_debug=10,save_to=None)
+    do_visu=true, output_convergence=false, niter_debug=10,save_to="")
     # physics
     lx = 20.0                     # m
     ly = 10.0                     # m
@@ -188,6 +188,13 @@ end
         # make animation
         anim = VideoStream(fig)
     end
+    # Save
+    if save_to=="pvd"
+        mkpath("out/free_convection_3d_xpu")
+        pvd = paraview_collection("out/free_convection_3d_xpu/free_convection_3d_xpu")
+    end
+
+    t = 0.0
     # time loop
     for it in 1:nt
         if it%niter_debug==0 @printf("it = %d\n", it) end
@@ -254,6 +261,7 @@ end
         Δta = min(dx / maximum(abs, Vx), dy / maximum(abs, Vy), dz / maximum(abs, Vz)) / 2.1
         Δtd = min(dx, dy, dz)^2 / λ_ρCp / 6.1
         Δt = min(Δta, Δtd)
+        t+=Δt
         # advection step
         @parallel (1:nx-2, 1:ny-2, 1:nz-2) compute_F!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Vx, Vy, Vz)
         @parallel advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
@@ -273,14 +281,14 @@ end
         if save_to == "pvd"
             vtk_grid("out/free_convection_3d_xpu/T_$(lpad(it,4,'0'))", xc, yc, zc) do vtk
                 vtk["T"] = Array(T)
-                pvd[it * dt] = vtk
+                pvd[t] = vtk
             end
         end
 
     end
     # Save result
     if do_visu save("free_convection_3d_xpu.mp4", anim) end
-    
+    if save_to == "pvd" vtk_save(pvd) end
     return Array(T)
 end
 
