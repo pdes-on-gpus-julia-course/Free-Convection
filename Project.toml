@@ -1,0 +1,6 @@
+[deps]
+CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+ParallelStencil = "94395366-693c-11ea-3b26-d9b7aac5d958"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
