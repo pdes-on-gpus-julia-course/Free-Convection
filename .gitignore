@@ -33,3 +33,4 @@ JuliaLocalPreferences.toml
 
 *.pvd
 *.vti
+.vscode/
