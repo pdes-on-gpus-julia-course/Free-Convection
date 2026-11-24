@@ -1,9 +1,11 @@
 using CairoMakie
 using Printf
 using LinearAlgebra
+using BenchmarkTools
+
 using WriteVTK
-# const USE_GPU = parse(Bool, get(ENV, "USE_GPU", "false"))
-USE_GPU=true
+# backend: USE_GPU=true in the environment selects CUDA, otherwise Threads (CPU)
+const USE_GPU = parse(Bool, get(ENV, "USE_GPU", "false"))
 @static if USE_GPU
     using CUDA
 end
@@ -20,11 +22,31 @@ using Random
 Random.seed!(1234)
 
 @parallel function update_V!(Vx, Vy, Vz, Dx, Dy, Dz, α)
+    
     @inn(Vx) = @inn(Vx) + α * @all(Dx)
     @inn(Vy) = @inn(Vy) + α * @all(Dy)
     @inn(Vz) = @inn(Vz) + α * @all(Dz)
     return
 end
+
+# zero-flux BC on the tangential faces: each boundary point copies its inward neighbour. The launch range is the
+# largest array (nx+1, ny+1, nz+1), so every array is bounds-checked against its own size. Edges/corners read the
+# diagonal interior point directly (= the sequential face-by-face result) instead of a neighbour another thread writes.
+@inline inward(i, n) = i == 1 ? 2 : (i == n ? n-1 : i)
+@parallel_indices (ix, iy, iz) function boundary_V!(Vx, Vy, Vz)
+    nx, ny, nz = size(Vx, 1) - 1, size(Vx, 2), size(Vx, 3)   # Vx: (nx+1, ny, nz), Vy: (nx, ny+1, nz), Vz: (nx, ny, nz+1)
+    if ix <= nx+1 && iy <= ny && iz <= nz && (iy == 1 || iy == ny || iz == 1 || iz == nz)
+        Vx[ix, iy, iz] = Vx[ix, inward(iy, ny), inward(iz, nz)]
+    end
+    if ix <= nx && iy <= ny+1 && iz <= nz && (ix == 1 || ix == nx || iz == 1 || iz == nz)
+        Vy[ix, iy, iz] = Vy[inward(ix, nx), iy, inward(iz, nz)]
+    end
+    if ix <= nx && iy <= ny && iz <= nz+1 && (ix == 1 || ix == nx || iy == 1 || iy == ny)
+        Vz[ix, iy, iz] = Vz[inward(ix, nx), inward(iy, ny), iz]
+    end
+    return
+end
+
 @parallel function compute_ε̇!(ε̇xx, ε̇yy, ε̇zz, ε̇xy, ε̇xz, ε̇yz, θ̇, Vx, Vy, Vz, _dx, _dy, _dz)
     @all(ε̇xx) = @d_xa(Vx) * _dx
     @all(ε̇yy) = @d_ya(Vy) * _dy
@@ -75,6 +97,26 @@ end
     end
     return
 end
+function compute!(β, Vx, Vy, Vz, 
+                   Dx, Dy, Dz, 
+                   Rx, Ry, Rz, 
+                   τxx, τyy, τzz, τxy, τxz, τyz, 
+                   ε̇xx, ε̇yy, ε̇zz, ε̇xy, ε̇xz, ε̇yz, θ̇,
+                   P0, P, T, ρgα, η, δ, _dx, _dy, _dz
+                   )
+    # update solution
+    α = 0.99 * (1 + β)
+    @parallel update_V!(Vx, Vy, Vz, Dx, Dy, Dz, α)
+    # boundary conditions
+    @parallel boundary_V!(Vx, Vy, Vz)
+    
+    # strain rates
+    @parallel compute_ε̇!(ε̇xx, ε̇yy, ε̇zz, ε̇xy, ε̇xz, ε̇yz, θ̇, Vx, Vy, Vz, _dx, _dy, _dz)
+    # stresses
+    @parallel compute_τ!(P, τxx, τyy, τzz, τxy, τxz, τyz, P0, θ̇, ε̇xx, ε̇yy, ε̇zz, ε̇xy, ε̇xz, ε̇yz, η, δ)
+    # compute residual
+    @parallel compute_R!(Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, P, T, ρgα, _dx, _dy, _dz)
+end 
 @parallel function advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
     @inn(T) = @inn(T) - Δt * ((@all(Fxr) - @all(Fxl)) * _dx + (@all(Fyr) - @all(Fyl)) * _dy + (@all(Fzr) - @all(Fzl)) * _dz)
     return
@@ -101,7 +143,7 @@ end
 end
 
 @views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000, 
-    do_visu=true, output_convergence=false, niter_debug=10,save_to="")
+    do_visu=true, output_convergence=false, niter_debug=10,save_to="", do_benchmark=false)
     # physics
     lx = 20.0                     # m
     ly = 10.0                     # m
@@ -180,6 +222,23 @@ end
     Fyl = @zeros(nx-2, ny-2, nz-2)
     Fzr = @zeros(nx-2, ny-2, nz-2)
     Fzl = @zeros(nx-2, ny-2, nz-2)
+    # effective main memory traffic per iteration [GB] (rough: each field read once, written once)
+    A_eff = 2 * sizeof(Float64) / 1e9 * (length(Vx)+length(Vy)+length(Vz)
+        + length(Dx)+length(Dy)+length(Dz) + length(Rx)+length(Ry)+length(Rz)
+        + length(τxx)+length(τyy)+length(τzz)+length(τxy)+length(τxz)+length(τyz)
+        + length(ε̇xx)+length(ε̇yy)+length(ε̇zz)+length(ε̇xy)+length(ε̇xz)+length(ε̇yz)
+        + length(θ̇) + length(P) + length(P0))
+    # benchmark one compute! iteration with BenchmarkTools
+    if do_benchmark
+        β = 0.8
+        t_it = @belapsed compute!($β, $Vx, $Vy, $Vz, $Dx, $Dy, $Dz, $Rx, $Ry, $Rz,
+                                  $τxx, $τyy, $τzz, $τxy, $τxz, $τyz,
+                                  $ε̇xx, $ε̇yy, $ε̇zz, $ε̇xy, $ε̇xz, $ε̇yz, $θ̇,
+                                  $P0, $P, $T, $ρgα, $η, $δ, $_dx, $_dy, $_dz)
+        T_eff = A_eff / t_it
+        @printf("BenchmarkTools: t_it = %1.3e s, T_eff = %1.2f GB/s\n", t_it, T_eff)
+        return
+    end
     # make figure
     if do_visu
         fig = Figure()
@@ -202,28 +261,10 @@ end
             @. P0 = P
             # iteration loop
             for iter in 1:niter
-                # update solution
-                α = 0.99 * (1 + β)
-                @parallel update_V!(Vx, Vy, Vz, Dx, Dy, Dz, α)
-                # boundary conditions
-                @. Vx[:, 1, :] = Vx[:, 2, :]
-                @. Vx[:, end, :] = Vx[:, end-1, :]
-                @. Vx[:, :, 1] = Vx[:, :, 2]
-                @. Vx[:, :, end] = Vx[:, :, end-1]
-                @. Vy[1, :, :] = Vy[2, :, :]
-                @. Vy[end, :, :] = Vy[end-1, :, :]
-                @. Vy[:, :, 1] = Vy[:, :, 2]
-                @. Vy[:, :, end] = Vy[:, :, end-1]
-                @. Vz[1, :, :] = Vz[2, :, :]
-                @. Vz[end, :, :] = Vz[end-1, :, :]
-                @. Vz[:, 1, :] = Vz[:, 2, :]
-                @. Vz[:, end, :] = Vz[:, end-1, :]
-                # strain rates
-                @parallel compute_ε̇!(ε̇xx, ε̇yy, ε̇zz, ε̇xy, ε̇xz, ε̇yz, θ̇, Vx, Vy, Vz, _dx, _dy, _dz)
-                # stresses
-                @parallel compute_τ!(P, τxx, τyy, τzz, τxy, τxz, τyz, P0, θ̇, ε̇xx, ε̇yy, ε̇zz, ε̇xy, ε̇xz, ε̇yz, η, δ)
-                # compute residual
-                @parallel compute_R!(Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, P, T, ρgα, _dx, _dy, _dz)
+                compute!(β, Vx, Vy, Vz, Dx, Dy, Dz, Rx, Ry, Rz,
+                         τxx, τyy, τzz, τxy, τxz, τyz,
+                         ε̇xx, ε̇yy, ε̇zz, ε̇xy, ε̇xz, ε̇yz, θ̇,
+                         P0, P, T, ρgα, η, δ, _dx, _dy, _dz)
                 # check convergence
                 if iter % nchck == 0
                     err = max(max(maximum(abs, Rx), maximum(abs, Ry)), maximum(abs, Rz))
@@ -232,7 +273,7 @@ end
                         break
                     end
                 end
-                # save old residual
+
                 if iter % ndrel == 0
                     @. Zx0 = Zx
                     @. Zy0 = Zy
@@ -292,7 +333,9 @@ end
     return Array(T)
 end
 
-# if abspath(PROGRAM_FILE) == @__FILE__
-#     free_convection_3d()
-# end
-free_convection_3d(nt=100,output_convergence=false,save_to="pvd")
+if abspath(PROGRAM_FILE) == @__FILE__
+    free_convection_3d()
+end
+#free_convection_3d(nt=100,output_convergence=false,save_to="pvd")
+#free_convection_3d(nt=1, output_convergence=false, do_visu = false, do_benchmark=true)
+
