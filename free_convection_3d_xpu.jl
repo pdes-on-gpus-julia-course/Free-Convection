@@ -160,7 +160,7 @@ end
     yc = LinRange(-ly/2+dy/2, ly/2-dy/2, ny)
     zc = LinRange(-lz/2+dz/2, lz/2-dz/2, nz)
     # Powell-Hestenes parameter
-    δ = 10η
+    δ = 8η # currently best convergence time after several tests
     # preconditioner: 2 / Gershgorin row sum of the Stokes operator
     Qx = inv(4η*_dx^2 + 2η*_dy^2 + 2η*_dz^2 + 2δ*_dx^2 + 2(η + δ)*_dx*_dy + 2(η + δ)*_dx*_dz)
     Qy = inv(2η*_dx^2 + 4η*_dy^2 + 2η*_dz^2 + 2δ*_dy^2 + 2(η + δ)*_dx*_dy + 2(η + δ)*_dy*_dz)
