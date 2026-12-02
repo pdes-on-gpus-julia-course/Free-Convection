@@ -21,4 +21,4 @@ export USE_GPU=true
 export MPICH_GPU_SUPPORT_ENABLED=1
 export IGG_CUDAAWARE_MPI=1
 
-srun --uenv julia/26.3:v1 --view=juliaup julia --project "$@"
+srun --uenv julia/26.3:v1 --view=juliaup --uenv-passthrough=ignore julia --project "$@"
