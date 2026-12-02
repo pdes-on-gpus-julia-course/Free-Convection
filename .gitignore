@@ -37,3 +37,6 @@ JuliaLocalPreferences.toml
 
 # simulation and benchmark output (not tracked)
 out/
+
+*.o
+*.e
