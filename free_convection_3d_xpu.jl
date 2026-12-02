@@ -235,6 +235,8 @@ end
     end
 
     t = 0.0
+    # total wall time of the physical time loop
+    t_tic = Base.time()
     # time loop
     for it in 1:nt
         if it%niter_debug==0 @printf("it = %d\n", it) end
@@ -309,6 +311,9 @@ end
         end
 
     end
+    @static if USE_GPU CUDA.synchronize() end
+    t_toc = Base.time() - t_tic
+    @printf("Total time = %1.3f s (nt = %d, nx = %d, ny = %d, nz = %d)\n", t_toc, nt, nx, ny, nz)
     # Save result
     if do_visu save("free_convection_3d_xpu.mp4", anim) end
     if save_to == "pvd" vtk_save(pvd) end
@@ -316,8 +321,8 @@ end
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    free_convection_3d()
+    #free_convection_3d(nt=100,output_convergence=false,save_to="pvd")
+    free_convection_3d(nx=64, ny=64, nz=64,nt=30, output_convergence=false, do_visu = false, do_benchmark=false)
 end
-#free_convection_3d(nt=100,output_convergence=false,save_to="pvd")
-free_convection_3d(nx=256, ny=256, nz=256,nt=100, output_convergence=false, do_visu = false, do_benchmark=false)
+
 
