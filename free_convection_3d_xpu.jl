@@ -322,7 +322,7 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     #free_convection_3d(nt=100,output_convergence=false,save_to="pvd")
-    free_convection_3d(nx=64, ny=64, nz=64,nt=30, output_convergence=false, do_visu = false, do_benchmark=false)
+    free_convection_3d(nx=256, ny=256, nz=256,nt=30, output_convergence=false, do_visu = false, do_benchmark=true)
 end
 
 
