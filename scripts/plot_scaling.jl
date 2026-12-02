@@ -21,10 +21,10 @@ function read_csv(path)
 end
 num(v) = parse.(Float64, v)
 
-fig1 = Figure(size=(800, 500))
+fig1 = Figure(size=(800, 560))
 ax1  = Axis(fig1[1, 1]; xlabel="grid size n (n³ cells)", ylabel="T_eff [GB/s]",
             xscale=log2, title="Effective memory throughput")
-fig2 = Figure(size=(1100, 450))
+fig2 = Figure(size=(1200, 520))
 ax2a = Axis(fig2[1, 1]; xlabel="grid size n (n³ cells)", ylabel="time per inner iteration [s]",
             xscale=log2, yscale=log10, title="Time per iteration")
 ax2b = Axis(fig2[1, 2]; xlabel="grid size n (n³ cells)", ylabel="total run time [s]",
@@ -32,7 +32,7 @@ ax2b = Axis(fig2[1, 2]; xlabel="grid size n (n³ cells)", ylabel="total run time
 
 for (k, f) in enumerate(sort(files))
     d     = read_csv(joinpath(resdir, f))
-    label = "$(d["machine"][1]) ($(d["device"][1]))"
+    label = d["machine"][1]
     n     = num(d["nx"])
     p     = sortperm(n)
     col   = Makie.wong_colors()[mod1(k, 7)]
@@ -52,9 +52,10 @@ alln = sort(unique(vcat([num(read_csv(joinpath(resdir, f))["nx"]) for f in files
 for ax in (ax1, ax2a, ax2b)
     ax.xticks = (alln, string.(Int.(alln)))
 end
-axislegend(ax1; position=:rb)
-axislegend(ax2a; position=:lt)
-axislegend(ax2b; position=:lt)
+# legends below the axes so they never cover the data
+Legend(fig1[2, 1], ax1; orientation=:horizontal, nbanks=2, framevisible=false)
+Legend(fig2[2, 1], ax2a; orientation=:horizontal, nbanks=2, framevisible=false)
+Legend(fig2[2, 2], ax2b; orientation=:horizontal, nbanks=2, framevisible=false)
 
 save(joinpath(resdir, "scaling_T_eff.png"), fig1)
 save(joinpath(resdir, "scaling_time.png"), fig2)
