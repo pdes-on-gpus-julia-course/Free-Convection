@@ -217,7 +217,7 @@ end
                                   $P0, $P, $T, $Qx, $Qy, $Qz, $ρgα, $η, $δ, $_dx, $_dy, $_dz)
         T_eff = A_eff / t_it
         @printf("BenchmarkTools: t_it = %1.3e s, T_eff = %1.2f GB/s\n", t_it, T_eff)
-        return
+        return (t_it = t_it, T_eff = T_eff, A_eff = A_eff)
     end
     # make figure
     if do_visu
@@ -234,6 +234,7 @@ end
     end
 
     t = 0.0
+    niter_tot = 0   # total number of pseudo-transient iterations over the whole run
     # total wall time of the physical time loop
     t_tic = Base.time()
     # time loop
@@ -246,6 +247,7 @@ end
                 compute!(β, Vx, Vy, Vz, Dx, Dy, Dz, Rx, Ry, Rz,
                          τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
                          P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz)
+                niter_tot += 1
                 # check convergence
                 if iter % nchck == 0
                     err = max(max(maximum(abs, Rx), maximum(abs, Ry)), maximum(abs, Rz))
@@ -311,15 +313,21 @@ end
     @static if USE_GPU CUDA.synchronize() end
     t_toc = Base.time() - t_tic
     @printf("Total time = %1.3f s (nt = %d, nx = %d, ny = %d, nz = %d)\n", t_toc, nt, nx, ny, nz)
+    # wall-clock T_eff: includes everything in the time loop (reductions, β updates, T update, I/O)
+    T_eff_wall = A_eff * niter_tot / t_toc
+    @printf("Iterations = %d (%.1f per time step), wall time per iteration = %1.3e s, T_eff (wall) = %1.2f GB/s\n",
+            niter_tot, niter_tot / nt, t_toc / niter_tot, T_eff_wall)
     # Save result
     if do_visu save("free_convection_3d_xpu.mp4", anim) end
     if save_to == "pvd" vtk_save(pvd) end
-    # return Array(T)
+    return (t_total = t_toc, niter_tot = niter_tot, t_it_wall = t_toc / niter_tot, T_eff_wall = T_eff_wall,
+            A_eff = A_eff, T = Array(T))
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     #free_convection_3d(nt=100,output_convergence=false,save_to="pvd")
     free_convection_3d(nx=256, ny=256, nz=256,nt=30, output_convergence=false, do_visu = false, do_benchmark=true)
+    free_convection_3d(nx=64, ny=64, nz=64,nt=30, output_convergence=false, do_visu = false, do_benchmark=false)
 end
 
 

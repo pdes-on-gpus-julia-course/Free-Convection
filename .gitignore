@@ -34,3 +34,6 @@ JuliaLocalPreferences.toml
 *.pvd
 *.vti
 .vscode/
+
+# simulation and benchmark output (not tracked)
+out/
