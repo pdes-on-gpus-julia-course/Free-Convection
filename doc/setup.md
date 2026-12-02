@@ -33,7 +33,7 @@ The argument can be a `.pvd` file, a folder, or a run name, which is looked up i
 
 ## 3. Cluster (daint, GH200)
 
-Submit every job from the repository root. `scripts/sbatch_mpi_gpu.sh` starts one MPI rank per GPU (4 GPUs per node). It sets `USE_GPU=true`, `MPICH_GPU_SUPPORT_ENABLED=1` and `IGG_CUDAAWARE_MPI=1`, and runs Julia inside the uenv.
+Submit every job from the repository root. `scripts/sbatch_mpi_gpu.sh` starts one MPI rank per GPU (4 GPUs per node).
 
 | Task | Command |
 |---|---|
@@ -42,6 +42,3 @@ Submit every job from the repository root. `scripts/sbatch_mpi_gpu.sh` starts on
 | MPI run on 8 GPUs (2 nodes) | `sbatch --nodes=2 scripts/sbatch_mpi_gpu.sh free_convection_3d_xpu_mpi_smooth.jl` |
 | Single-GPU performance vs grid size | `MACHINE=gh200 SIZES=32,64,96,128,192,256,384 NT=2 sbatch --ntasks-per-node=1 --time=01:00:00 scripts/sbatch_mpi_gpu.sh scripts/benchmark_scaling.jl` |
 | Weak scaling (1, 2, 4, 8, 16 GPUs) | `bash scripts/submit_weak_scaling.sh` (local size `LOCAL_N=256` by default) |
-
-- Check jobs with `squeue --me`. The log files are `fc3d_mpi.<jobid>.o` and `fc3d_mpi.<jobid>.e` in the directory you submitted from.
-- Interactive alternative: `salloc -C'gpu' -Apde-on-gpu-2026 -N1 --time=01:00:00`, then run `srun -n4 --gpus-per-task=1 --uenv julia/26.3:v1 --view=juliaup julia --project <script.jl>` with the same environment variables as in `sbatch_mpi_gpu.sh`.
