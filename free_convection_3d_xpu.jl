@@ -21,14 +21,6 @@ end
 using Random
 Random.seed!(1234)
 
-@parallel function update_V!(Vx, Vy, Vz, Dx, Dy, Dz, α)
-    
-    @inn(Vx) = @inn(Vx) + α * @all(Dx)
-    @inn(Vy) = @inn(Vy) + α * @all(Dy)
-    @inn(Vz) = @inn(Vz) + α * @all(Dz)
-    return
-end
-
 # zero-flux BC on the tangential faces: each boundary point copies its inward neighbour. The launch range is the
 # largest array (nx+1, ny+1, nz+1), so every array is bounds-checked against its own size. Edges/corners read the
 # diagonal interior point directly (= the sequential face-by-face result) instead of a neighbour another thread writes.
@@ -71,11 +63,15 @@ end
     @all(Zz) = Qz * @all(Rz)
     return
 end
-# preconditioner fused into the search vector update: D = β D + Q R (Z is not stored here)
-@parallel function update_D!(Dx, Dy, Dz, Rx, Ry, Rz, Qx, Qy, Qz, β)
+# preconditioner and velocity update fused into the search vector update:
+# D = β D + Q R (Z is not stored here), then V += α D with the new D
+@parallel function update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
     @all(Dx) = @all(Dx) * β + Qx * @all(Rx)
     @all(Dy) = @all(Dy) * β + Qy * @all(Ry)
     @all(Dz) = @all(Dz) * β + Qz * @all(Rz)
+    @inn(Vx) = @inn(Vx) + α * @all(Dx)
+    @inn(Vy) = @inn(Vy) + α * @all(Dy)
+    @inn(Vz) = @inn(Vz) + α * @all(Dz)
     return
 end
 @parallel_indices (ix, iy, iz) function compute_F!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Vx, Vy, Vz)
@@ -90,23 +86,26 @@ end
     end
     return
 end
-function compute!(β, Vx, Vy, Vz, 
-                   Dx, Dy, Dz, 
-                   Rx, Ry, Rz, 
+# One full pseudo-transient iteration (all kernels of the inner loop):
+# stresses -> residual -> search vector + velocity update -> boundary conditions.
+# R, θ̇ and P are those of the velocity before this iteration's update.
+function compute!(β, Vx, Vy, Vz,
+                   Dx, Dy, Dz,
+                   Rx, Ry, Rz,
                    τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
-                   P0, P, T, ρgα, η, δ, _dx, _dy, _dz
+                   P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz
                    )
-    # update solution
-    α = 0.99 * (1 + β)
-    @parallel update_V!(Vx, Vy, Vz, Dx, Dy, Dz, α)
-    # boundary conditions
-    @parallel boundary_V!(Vx, Vy, Vz)
-
     # strain rates + stresses
     @parallel compute_τ!(P, τxx, τyy, τzz, τxy, τxz, τyz, P0, θ̇, Vx, Vy, Vz, η, δ, _dx, _dy, _dz)
     # compute residual
     @parallel compute_R!(Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, P, T, ρgα, _dx, _dy, _dz)
-end 
+    # update search vector and solution
+    α = 0.99 * (1 + β)
+    @parallel update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
+    # boundary conditions
+    @parallel boundary_V!(Vx, Vy, Vz)
+    return
+end
 @parallel function advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
     @inn(T) = @inn(T) - Δt * ((@all(Fxr) - @all(Fxl)) * _dx + (@all(Fyr) - @all(Fyl)) * _dy + (@all(Fzr) - @all(Fzl)) * _dz)
     return
@@ -215,7 +214,7 @@ end
         β = 0.8
         t_it = @belapsed compute!($β, $Vx, $Vy, $Vz, $Dx, $Dy, $Dz, $Rx, $Ry, $Rz,
                                   $τxx, $τyy, $τzz, $τxy, $τxz, $τyz, $θ̇,
-                                  $P0, $P, $T, $ρgα, $η, $δ, $_dx, $_dy, $_dz)
+                                  $P0, $P, $T, $Qx, $Qy, $Qz, $ρgα, $η, $δ, $_dx, $_dy, $_dz)
         T_eff = A_eff / t_it
         @printf("BenchmarkTools: t_it = %1.3e s, T_eff = %1.2f GB/s\n", t_it, T_eff)
         return
@@ -246,7 +245,7 @@ end
             for iter in 1:niter
                 compute!(β, Vx, Vy, Vz, Dx, Dy, Dz, Rx, Ry, Rz,
                          τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
-                         P0, P, T, ρgα, η, δ, _dx, _dy, _dz)
+                         P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz)
                 # check convergence
                 if iter % nchck == 0
                     err = max(max(maximum(abs, Rx), maximum(abs, Ry)), maximum(abs, Rz))
@@ -273,8 +272,6 @@ end
                     γ = abs(dot(Dx, Zx0) + dot(Dy, Zy0) + dot(Dz, Zz0)) / (dot(Dx, Dx) + dot(Dy, Dy) + dot(Dz, Dz))
                     β = (1 - sqrt(γ))^2
                 end
-                # update search vector
-                @parallel update_D!(Dx, Dy, Dz, Rx, Ry, Rz, Qx, Qy, Qz, β)
             end
             # check PH convergence
             err = maximum(abs, θ̇)
