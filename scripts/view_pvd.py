@@ -7,6 +7,7 @@ Install:
 Usage:
     python scripts/view_pvd.py                    # opens a file picker
     python scripts/view_pvd.py path/to/out.pvd    # opens this file
+    python scripts/view_pvd.py free_convection_3d_xpu_mpi   # short form: finds out/<name>/<name>.pvd
     python scripts/view_pvd.py out.pvd --field T  # choose the scalar field (default: T)
     python scripts/view_pvd.py out.pvd --no-preload   # load frames lazily (for very long series)
 
@@ -18,6 +19,8 @@ Controls in the window:
 """
 
 import argparse
+import glob
+import os
 import sys
 
 import numpy as np
@@ -190,14 +193,37 @@ class Viewer:
         self.plotter.show()
 
 
+def resolve_path(arg):
+    """Accept a .pvd path, a folder, or a short run name such as 'free_convection_3d_xpu_mpi'.
+
+    Tried in this order: the path itself (a file, or a folder containing a .pvd), <arg>.pvd,
+    out/<arg>/<arg>.pvd, and any .pvd in out/<arg>/. Relative paths are tried from the current
+    directory and from the repository root (the parent of scripts/).
+    """
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    name = os.path.basename(os.path.normpath(arg))
+    for base in (os.getcwd(), repo):
+        for cand in (arg, arg + ".pvd", os.path.join("out", arg, name + ".pvd"), os.path.join("out", arg)):
+            full = cand if os.path.isabs(cand) else os.path.join(base, cand)
+            if os.path.isfile(full):
+                return full
+            if os.path.isdir(full):
+                pvds = sorted(glob.glob(os.path.join(full, "*.pvd")))
+                if pvds:
+                    return pvds[0]
+    sys.exit(f"Could not find a .pvd file for '{arg}' (tried the path itself, {arg}.pvd and out/{arg}/).")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Interactive viewer for .pvd time series")
-    parser.add_argument("path", nargs="?", help=".pvd file (a file picker opens if omitted)")
+    parser.add_argument("path", nargs="?",
+                        help=".pvd file, a folder, or a run name such as free_convection_3d_xpu_mpi "
+                             "(looked up in out/<name>/); a file picker opens if omitted")
     parser.add_argument("--field", default="T", help="scalar field to show (default: T)")
     parser.add_argument("--no-preload", action="store_true", help="load time steps on demand")
     args = parser.parse_args()
 
-    path = args.path or pick_file()
+    path = resolve_path(args.path) if args.path else pick_file()
     if not path:
         sys.exit("No file selected.")
 

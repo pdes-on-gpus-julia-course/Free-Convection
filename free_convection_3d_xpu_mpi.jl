@@ -145,7 +145,8 @@ end
 
 @views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
     do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
-    nbench=100, finalize_MPI=true)
+    nout=20, nbench=100, finalize_MPI=true)
+    # nout: write the .pvd/.vti output every nout physical time steps (and at the last step)
     # MPI / global grid (MPI is initialised only once, so the function can be called repeatedly)
     # select_device=false: on daint every rank sees exactly one GPU (srun --gpus-per-task=1)
     me, dims, nprocs, coords, comm = init_global_grid(nx, ny, nz; init_MPI=!MPI.Initialized(), select_device=false, quiet=true)
@@ -362,8 +363,8 @@ end
             end
         end
 
-        # Save result
-        if save_to == "pvd"
+        # Save result (every nout time steps and at the last one)
+        if save_to == "pvd" && (it % nout == 0 || it == nt)
             gather_T!()
             if me == 0
                 vtk_grid("out/free_convection_3d_xpu_mpi/T_$(lpad(it,4,'0'))", xi_g, yi_g, zi_g) do vtk
@@ -395,5 +396,5 @@ end
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    free_convection_3d(nx=64, ny=64, nz=64, nt=30, output_convergence=false, do_visu=false)
+    free_convection_3d(nx=64, ny=64, nz=64, nt=2000, nout=20, output_convergence=false, do_visu=false, save_to="pvd")
 end
