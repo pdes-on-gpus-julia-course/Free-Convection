@@ -34,6 +34,21 @@ Machines:
 - **Wall clock vs BenchmarkTools.** The gap between wall-clock T_eff and BenchmarkTools T_eff comes from reductions and host synchronisation. It shrinks as the grid grows: it is 10% on the GH200 at 384³.
 - **Iterations.** The number of iterations per time step is identical on both machines, and it grows roughly linearly with n, as expected for an accelerated pseudo-transient solver. The total run time therefore scales roughly as n⁴.
 
+## Kernel fusion (single GPU)
+
+Comparison of one inner iteration before and after the kernel fusion, measured with `scripts/benchmark_fusion.jl` (both variants in the same run, same arrays, BenchmarkTools, Float64). Raw data: `results/fusion_<machine>.csv`, figure: `scripts/plot_fusion.jl`.
+
+- **Before fusion** (`d335605^`): `update_V!`, 12 broadcast boundary updates, `compute_ε̇!`, `compute_τ!`, `compute_R!`, `precondition!`, `update_D!`. That is 17 launches per iteration, and the six strain rates ε̇ and the preconditioned residual Z are written to and read back from main memory.
+- **After fusion** (HEAD): `compute_τ!` (strain rates computed on the fly), `compute_R!`, `update_D!` (preconditioner and velocity update included) and one `boundary_V!` kernel. That is 4 launches per iteration.
+- **T_eff** uses the same A_eff for both variants (definition above), so the ratio of T_eff equals the speed-up. **Kernel traffic** counts every array that a kernel really reads or writes. For large n it is about 60 n³ values before fusion and 38 n³ after (4.3 × and 2.7 × A_eff), so a purely bandwidth-bound code can gain at most about 1.6 × from the fusion.
+
+| n | t_it [s] before | t_it [s] after | speed-up | T_eff [GB/s] before | T_eff [GB/s] after | kernel traffic / t_it [GB/s] before | after |
+|---|---|---|---|---|---|---|---|
+| 128 | – | – | – | – | – | – | – |
+| 256 | – | – | – | – | – | – | – |
+
+![Kernel fusion: time per iteration and T_eff](figures/fusion.png)
+
 ## Weak scaling (multi-GPU, GH200)
 
 Solver: `free_convection_3d_xpu_mpi.jl` (ImplicitGlobalGrid, halo exchange in every inner iteration), Float64, fixed local grid 256³ per GPU, 4 GH200 per node on Daint. Run with `scripts/submit_weak_scaling.sh` (NT = 0, so only the BenchmarkTools timing of one inner iteration is measured; it includes the halo exchange). Raw data: [`results/weak_scaling_gh200.csv`](../results/weak_scaling_gh200.csv). Parallel efficiency is E = t_it(1) / t_it(N). T_eff is per GPU, with the same A_eff as above on the local grid.
