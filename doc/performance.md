@@ -1,6 +1,6 @@
 # Performance
 
-Solver: `free_convection_3d_xpu.jl`, Float64, cubic grids n³, δ = 8η, εtol = 1e-8.
+Single-GPU solver: `free_convection_3d_xpu.jl`, Float64, cubic grids n³, δ = 8η, εtol = 1e-8.
 
 - **t_it, T_eff**: one full inner iteration (`compute!`) timed with BenchmarkTools.
 - **Wall clock**: NT = 2 physical time steps after a warm-up run (no JIT time). This includes reductions, β updates and the temperature update.
@@ -33,3 +33,23 @@ Machines:
 - **Speed-up.** The GH200 is about 3× faster at large grids (3.1× in t_it and 3.2× in total time at 256³). At small grids the speed-up drops to 1.4× at 32³, because a single iteration is then dominated by kernel launch and synchronisation latency, which is similar on both GPUs.
 - **Wall clock vs BenchmarkTools.** The gap between wall-clock T_eff and BenchmarkTools T_eff comes from reductions and host synchronisation. It shrinks as the grid grows: it is 10% on the GH200 at 384³.
 - **Iterations.** The number of iterations per time step is identical on both machines, and it grows roughly linearly with n, as expected for an accelerated pseudo-transient solver. The total run time therefore scales roughly as n⁴.
+
+## Weak scaling (multi-GPU, GH200)
+
+Solver: `free_convection_3d_xpu_mpi.jl` (ImplicitGlobalGrid, halo exchange in every inner iteration), Float64, fixed local grid 256³ per GPU, 4 GH200 per node on Daint. Run with `scripts/submit_weak_scaling.sh` (NT = 0, so only the BenchmarkTools timing of one inner iteration is measured; it includes the halo exchange). Raw data: [`results/weak_scaling_gh200.csv`](../results/weak_scaling_gh200.csv). Parallel efficiency is E = t_it(1) / t_it(N). T_eff is per GPU, with the same A_eff as above on the local grid.
+
+| GPUs | nodes | dims | global grid | t_it [s] | T_eff per GPU [GB/s] | efficiency E |
+|---|---|---|---|---|---|---|
+| 1 | 1 | 1×1×1 | 256 × 256 × 256 | 1.95e-3 | 957 | 1.00 |
+| 4 | 1 | 2×2×1 | 510 × 510 × 256 | 2.15e-3 | 867 | 0.91 |
+| 8 | 2 | 2×2×2 | 510 × 510 × 510 | 2.29e-3 | 816 | 0.85 |
+| 16 | 4 | 4×2×2 | 1018 × 510 × 510 | 2.45e-3 | 760 | 0.79 |
+
+The global sizes are d·(256 − 2) + 2 per direction, because neighbouring local grids overlap by two cells. The largest run solves 2.6·10⁸ cells, 16 times the single-GPU problem, in only 26% more time per iteration.
+
+![Weak scaling on GH200](figures/weak_scaling.png)
+
+- **Efficiency.** The efficiency is 91% on one node (4 GPUs), 85% on 2 nodes and 79% on 4 nodes. It drops a little with every step, because each GPU gets more neighbours: 2 at 4 GPUs (2×2×1), 3 at 8 GPUs (2×2×2), and up to 4 at 16 GPUs (4×2×2). Every neighbour adds one halo exchange of Vx, Vy and Vz per inner iteration.
+- **Where the time goes.** From 1 to 4 GPUs the time per iteration grows by 0.20 ms, although all GPUs are on one node. So already the intra-node halo exchange costs about 10% of an iteration. The step to several nodes (8 and 16 GPUs) adds only about 0.13–0.17 ms each, so the inter-node network is not the main bottleneck.
+- **Missing data.** The 2-GPU run (2×1×1) is not in the CSV. The wall-clock columns are NaN, because the runs used NT = 0. The real time loop also does global reductions (`MPI.Allreduce` for the convergence check and β update), which are not in these numbers.
+- **Possible improvement.** The halo exchange is not overlapped with computation yet. With `@hide_communication` from ParallelStencil the boundary update could run while the inner points are computed, which should bring the efficiency closer to 1.
