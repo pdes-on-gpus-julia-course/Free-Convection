@@ -142,14 +142,18 @@ end
     @all(qTz) = -λ_ρCp * @d_zi(T) * _dz
     return
 end
-@parallel function diffusion_step!(T, qTx, qTy, qTz, Δt, _dx, _dy, _dz)
-    @inn(T) = @inn(T) - Δt * (@d_xa(qTx) * _dx + @d_ya(qTy) * _dy + @d_za(qTz) * _dz)
+@parallel function diffusion_step!(T, qTx, qTy, qTz, Δt, H_ρCp, _dx, _dy, _dz)
+    @inn(T) = @inn(T) + Δt * (-(@d_xa(qTx) * _dx + @d_ya(qTy) * _dy + @d_za(qTz) * _dz) + H_ρCp)
     return
 end
 
-# temperature BC, applied only on the faces that are physical boundaries of the global domain
-@views function boundary_condition_T!(T, ΔT, coords, dims)
-    if coords[2] == 0           @. T[:, 1, :]   =  ΔT / 2         end
+# temperature BC, applied only on the faces that are physical boundaries of the global domain.
+# insulated_bottom: zero heat flux from below (copy the inward neighbour) instead of the fixed +ΔT/2.
+@views function boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
+    if coords[2] == 0
+        if insulated_bottom @. T[:, 1, :] = T[:, 2, :]   # zero heat flux from below
+        else                @. T[:, 1, :] = ΔT / 2       end
+    end
     if coords[2] == dims[2] - 1 @. T[:, end, :] = -ΔT / 2         end
     if coords[1] == 0           @. T[1, :, :]   = T[2, :, :]      end
     if coords[1] == dims[1] - 1 @. T[end, :, :] = T[end-1, :, :]  end
@@ -158,10 +162,65 @@ end
     return
 end
 
+"""
+
+        free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
+    do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
+    nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
+    hide_comm=HIDE_COMM, profile=PROFILE, heating=:bottom, Hstar = 0.0)
+
+Solve 3D free convection (Boussinesq equations) on a optionally multi-GPU grid using ImplicitGlobalGrid: 
+a pseudo-transient Stokes solver for an isoviscous fluid with infinite Prandtl number in a rectangular three dimensional box $[-l_x/2,\, l_x/2] \times [-l_y/2,\, l_y/2] \times [-l_z/2,\, l_z/2]$.
+The boundary conditions are a hot bottom plate with temperature $+\Delta T / 2$ and a cold top plate $-\Delta T /2$. The sides are insulating. The `:internal` branch 
+begins from the conductive steady state. We obtain it by starting with the heat equation
+
+$$
+\frac{\partial T}{\partial t} = \lambda_{\rho C_p} \nabla^2 T + H_{\rho C_p}
+$$
+
+assuming the temperature has reached a steady state, $\partial T / \partial t = 0$, and dropping
+the $x$- and $z$-derivatives, since the bottom is insulating and the internal heating is uniform,
+so $T$ depends only on the height $y'$ above the bottom plate:
+
+$$
+\lambda_{\rho C_p} \frac{d^2 T}{d y'^2} = -H_{\rho C_p}
+$$
+
+Integrating twice and applying the boundary conditions $\partial T / \partial y' = 0$ at $y' = 0$
+(insulating bottom) and $T = -\Delta T / 2$ at $y' = l_y$ (cold top) gives the conductive state
+
+$$
+T_{\mathrm{cond}}(y') = -\frac{\Delta T}{2} + \frac{H_{\rho C_p}}{2 \lambda_{\rho C_p}} \left( l_y^2 - y'^2 \right),
+\qquad y' = y + l_y / 2 \in [0, l_y]
+$$
+
+# Keywords 
+- `nx::Int = 50` local grid size in $x$ direction per process including the two cells that overlap with the neighbor process 
+- `nt:Int = 1000` number of physical time steps in each of which one Stokes solve and one temperature update happens 
+- `do_visu::Bool = true` record an animation of the temperature distribution along the mid-$x$ plane and store it as an mp4 video (only process 0 does this)
+- `output_convergence::Bool = false` print the number of iterations Powell-Hestenes iterations per time step
+- `niter_debug::Int = 10` print the solver progress every `niter_debug` time steps  (only process 0 prints)
+- `save_to::String = ""` write the VTK snapshots of the temperature to `out/free_convection_3d_xpu_mpi_smooth/` every `nout` steps
+- `do_benchmark::Bool = false` benchmark the `compute!` function. Note that this does not use BenchmarkTools but rather a manual benchmark on purpose.
+- `nbench::Int = 100` minimium number of iterations in the benchmark 
+- `finalize_MPI::Bool = true` can be passed to `finalize_global_grid` as false, so that MPI can be reused. For instance in the case of several calls to free_convection_3d in sequence (e.g. a sweep) 
+- `noise_amp::Float64 = 0.5` amplitude of the initial temperature perturbation normalized by $\Delta T$ 
+- `noise_length::Float64 = 2` shortest wavelength in m of the smooth noise 
+- `hide_comm::Bool = HIDE_COMM` enables the communication hiding branch using ImplicitGlobalGrid 
+- `profile::Bool = PROFILE` enable CUDA profiling 
+- `heating::Symbol = :bottom` heating mode: `:bottom` means heat source is the bottom plate only, `Hstar` is 0 in that case. `:internal` takes the internal heating branch (e.g. modelling Thorium decay in the earth's mantle) and `:mixed` uses both heat sources
+- `Hstar = 0.0` dimensionless internal heating rate. It appears in the heat equation for internal heating:  $H_{\rho C_p} = H^* \, \lambda_{\rho C_p} \, \Delta T / l_y^2$
+
+# Returns 
+If `do_benchmark = true`: `(t_it, T_eff, A_eff, nprocs, dims)`. Otherwise `(t_total, niter_tot, t_it_wall, T_eff_wall, A_eff, nprocs, dims, coords, T)` where the main quantity of interest is the temperature field T. It is the local field of this process including the overlap with the neighbor process.
+
+(Documentation proudly written by humans)
+"""
+
 @views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
     do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
     nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
-    hide_comm=HIDE_COMM, profile=PROFILE)
+    hide_comm=HIDE_COMM, profile=PROFILE, heating=:bottom, Hstar = 0.0)
     # noise_amp: amplitude of the perturbation (in units of ΔT); noise_length: shortest wavelength of the smooth noise [m]
     # nout: write the .pvd/.vti output every nout physical time steps (and at the last step)
     # MPI / global grid (MPI is initialised only once, so the function can be called repeatedly)
@@ -184,6 +243,11 @@ end
     ΔT = 1.0                      # temperature anomaly
     η = 1.0                      # fluid viscosity
     λ_ρCp = ρgα * ΔT * ly^3 / Ra / η # thermal diffusivity
+    # heating mode: :bottom (fixed hot bottom, no source), :internal (insulating bottom, volumetric source),
+    # :mixed (fixed hot bottom + volumetric source). :bottom forces Hstar = 0.
+    insulated_bottom = heating == :internal #boolean 
+    heating == :bottom && (Hstar = 0.0)
+    H_ρCp = Hstar * λ_ρCp * ΔT / ly^2 
     # numerics (iteration counts scale with the GLOBAL resolution)
     nvis = 5
     εtol = 1e-8
@@ -252,7 +316,14 @@ end
     # for noise_amp ≤ 0.5); the clipping is pointwise, so it does not depend on the decomposition
     T .*= noise_amp * ΔT / 3 / sqrt(n_modes / 2)
     T .= clamp.(T, -noise_amp * ΔT, noise_amp * ΔT)
-    boundary_condition_T!(T, ΔT, coords, dims)
+    # internal heating: start from the conductive steady state (parabolic profile, hottest at the
+    # insulated bottom, T = -ΔT/2 at the cold top) so the run does not first have to heat up over a
+    # diffusion time. Added after the clamp, which then bounds only the noise perturbation.
+    if heating == :internal
+        yc_b = yc_l .+ ly/2                                   # distance from the bottom
+        T .+= -ΔT/2 .+ H_ρCp / (2λ_ρCp) .* (ly^2 .- yc_b.^2)
+    end
+    boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
     # heat diffusion flux
     qTx = @zeros(nx-1, ny-2, nz-2)
     qTy = @zeros(nx-2, ny-1, nz-2)
@@ -392,9 +463,9 @@ end
         # heat diffusion flux
         @parallel compute_qT!(qTx, qTy, qTz, T, λ_ρCp, _dx, _dy, _dz)
         # diffusion step
-        @parallel diffusion_step!(T, qTx, qTy, qTz, Δt, _dx, _dy, _dz)
+        @parallel diffusion_step!(T, qTx, qTy, qTz, Δt, H_ρCp, _dx, _dy, _dz)
         # boundary conditions and halo exchange
-        boundary_condition_T!(T, ΔT, coords, dims)
+        boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
         update_halo!(T)
         # update figures
         if do_visu && (it % nvis == 0 || it == nt)
