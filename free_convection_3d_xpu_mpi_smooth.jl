@@ -39,7 +39,7 @@ using Random
 # With MPI the bx*/by*/bz* flags mark the physical faces of the global domain; the BC is applied on those only,
 # after update_halo! has filled the MPI faces, so it runs outside @hide_communication.
 @inline inward(i, n) = i == 1 ? 2 : (i == n ? n-1 : i)
-"""
+@doc raw"""
     boundary_V!(Vx, Vy, Vz, bx1, bx2, by1, by2, bz1, bz2)
 
 Zero normal flux (insulating) boundary condition on the physical faces: each boundary point
@@ -65,19 +65,19 @@ global domain are physical boundaries.
 end
 
 # strain rates fused into the stress kernel: τ and P are computed directly from V (no ε̇ arrays)
-"""
+@doc raw"""
     compute_τ!(P, τxx, τyy, τzz, τxy, τxz, τyz, P0, θ̇, Vx, Vy, Vz, η, δ, _dx, _dy, _dz)
 
 Velocity divergence, pressure update and stresses of the isoviscous fluid, fused
 into one kernel: 
 
 $$
-\\dot{\\theta} = \\nabla \\cdot V, \\qquad P = P^0 - \\delta \\, \\dot{\\theta}, \\qquad
-\\tau_{ij} = 2 \\eta \\, \\dot{\\varepsilon}_{ij}, \\qquad
-\\dot{\\varepsilon}_{ij} = \\frac{1}{2} \\left( \\partial_i V_j + \\partial_j V_i \\right)
+\dot{\theta} = \nabla \cdot V, \qquad P = P^0 - \delta \, \dot{\theta}, \qquad
+\tau_{ij} = 2 \eta \, \dot{\varepsilon}_{ij}, \qquad
+\dot{\varepsilon}_{ij} = \frac{1}{2} \left( \partial_i V_j + \partial_j V_i \right)
 $$
 
-$\\delta$ is the Powell-Hestenes parameter; the indices $i, j$ run over $x, y, z$.
+$\delta$ is the Powell-Hestenes parameter; the indices $i, j$ run over $x, y, z$.
 """
 @parallel function compute_τ!(P, τxx, τyy, τzz, τxy, τxz, τyz, P0, θ̇, Vx, Vy, Vz, η, δ, _dx, _dy, _dz)
     @all(θ̇) = @d_xa(Vx) * _dx + @d_ya(Vy) * _dy + @d_za(Vz) * _dz
@@ -90,13 +90,13 @@ $\\delta$ is the Powell-Hestenes parameter; the indices $i, j$ run over $x, y, z
     @all(τyz) = 2η * (0.5 * (@d_zi(Vy) * _dz + @d_yi(Vz) * _dy))
     return
 end
-"""
+@doc raw"""
     compute_R!(Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, P, T, ρgα, _dx, _dy, _dz)
 
-Residual of the Stokes momentum equation (the pseudo-transient iteration drives $R \\to 0$):
+Residual of the Stokes momentum equation (the pseudo-transient iteration drives $R \to 0$):
 
 $$
-R_i = \\partial_j \\tau_{ij} - \\partial_i P + \\rho g \\alpha \\, \\langle T \\rangle \\, e_{iy}
+R_i = \partial_j \tau_{ij} - \partial_i P + \rho g \alpha \, \langle T \rangle \, e_{iy}
 $$
 
 with $e_y$ the unit vector in $y$: buoyancy acts only in the vertical direction, and the
@@ -108,10 +108,10 @@ temperature is averaged to the cell faces.
     @all(Rz) = @d_za(τzz) * _dz + @d_xa(τxz) * _dx + @d_ya(τyz) * _dy - @d_zi(P) * _dz
     return
 end
-"""
+@doc raw"""
     precondition!(Zx, Zy, Zz, Rx, Ry, Rz, Qx, Qy, Qz)
 
-Applies the diagonal (Gershgorin) preconditioner $Z_i = Q_i \\, R_i$, where $Q_i$ is the inverse
+Applies the diagonal (Gershgorin) preconditioner $Z_i = Q_i \, R_i$, where $Q_i$ is the inverse
 of the Gershgorin row sum of the Stokes operator (set up in `free_convection_3d`).
 """
 @parallel function precondition!(Zx, Zy, Zz, Rx, Ry, Rz, Qx, Qy, Qz)
@@ -122,14 +122,14 @@ of the Gershgorin row sum of the Stokes operator (set up in `free_convection_3d`
 end
 # preconditioner and velocity update fused into the search vector update:
 # D = β D + Q R (Z is not stored here), then V += α D with the new D
-"""
+@doc raw"""
     update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
 
 Conjugate-gradient-like update of the search directions and the velocity (the preconditioned
 residual $Z_i = Q_i R_i$ is fused in, $Z$ is not stored):
 
 $$
-D \\leftarrow \\beta \\, D + Z, \\qquad V \\leftarrow V + \\alpha \\, D, \\qquad \\alpha = 0.99 \\, (1 + \\beta)
+D \leftarrow \beta \, D + Z, \qquad V \leftarrow V + \alpha \, D, \qquad \alpha = 0.99 \, (1 + \beta)
 $$
 """
 @parallel function update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
@@ -141,14 +141,14 @@ $$
     @inn(Vz) = @inn(Vz) + α * @all(Dz)
     return
 end
-"""
+@doc raw"""
     compute_F!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Vx, Vy, Vz)
 
 Upwind (first-order) advective fluxes of the temperature through the cell faces, e.g. for the
 face between the cell centre $T_c$ and its $x$-neighbour:
 
 $$
-F_{xr} = \\max(V_x, 0) \\, T_c + \\min(V_x, 0) \\, T_{x+1}
+F_{xr} = \max(V_x, 0) \, T_c + \min(V_x, 0) \, T_{x+1}
 $$
 
 The velocity is evaluated upwind of the face, so each flux always carries the temperature of
@@ -195,26 +195,26 @@ function compute!(β, Vx, Vy, Vz,
     @parallel boundary_V!(Vx, Vy, Vz, phys...)
     return
 end
-"""
+@doc raw"""
     advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
 
 Explicit update of the temperature with the upwind fluxes (finite volumes):
 
 $$
-T \\leftarrow T - \\Delta t \\left( \\frac{F_{xr} - F_{xl}}{\\Delta x} + \\frac{F_{yr} - F_{yl}}{\\Delta y} + \\frac{F_{zr} - F_{zl}}{\\Delta z} \\right)
+T \leftarrow T - \Delta t \left( \frac{F_{xr} - F_{xl}}{\Delta x} + \frac{F_{yr} - F_{yl}}{\Delta y} + \frac{F_{zr} - F_{zl}}{\Delta z} \right)
 $$
 """
 @parallel function advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
     @inn(T) = @inn(T) - Δt * ((@all(Fxr) - @all(Fxl)) * _dx + (@all(Fyr) - @all(Fyl)) * _dy + (@all(Fzr) - @all(Fzl)) * _dz)
     return
 end
-"""
+@doc raw"""
     compute_qT!(qTx, qTy, qTz, T, λ_ρCp, _dx, _dy, _dz)
 
 Fourier's law for the conductive heat flux:
 
 $$
-\\mathbf{q}_T = -\\lambda_{\\rho C_p} \\nabla T
+\mathbf{q}_T = -\lambda_{\rho C_p} \nabla T
 $$
 """
 @parallel function compute_qT!(qTx, qTy, qTz, T, λ_ρCp, _dx, _dy, _dz)
@@ -223,14 +223,14 @@ $$
     @all(qTz) = -λ_ρCp * @d_zi(T) * _dz
     return
 end
-"""
+@doc raw"""
     diffusion_step!(T, qTx, qTy, qTz, Δt, H_ρCp, _dx, _dy, _dz)
 
 Explicit update of the temperature with heat diffusion and the internal heating source
-$H_{\\rho C_p}$ (the discrete divergence of the fluxes, cf. `compute_qT!`):
+$H_{\rho C_p}$ (the discrete divergence of the fluxes, cf. `compute_qT!`):
 
 $$
-T \\leftarrow T + \\Delta t \\left( -\\nabla \\cdot \\mathbf{q}_T + H_{\\rho C_p} \\right)
+T \leftarrow T + \Delta t \left( -\nabla \cdot \mathbf{q}_T + H_{\rho C_p} \right)
 $$
 """
 @parallel function diffusion_step!(T, qTx, qTy, qTz, Δt, H_ρCp, _dx, _dy, _dz)
@@ -240,11 +240,11 @@ end
 
 # temperature BC, applied only on the faces that are physical boundaries of the global domain.
 # insulated_bottom: zero heat flux from below (copy the inward neighbour) instead of the fixed +ΔT/2.
-"""
+@doc raw"""
     boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
 
 Temperature boundary conditions on the physical faces of the global domain: fixed temperatures
-$T = +\\Delta T / 2$ (bottom, unless `insulated_bottom`) and $T = -\\Delta T / 2$ (top), zero
+$T = +\Delta T / 2$ (bottom, unless `insulated_bottom`) and $T = -\Delta T / 2$ (top), zero
 flux (copy the inward neighbour) on the four side walls and, for `insulated_bottom`, on the
 bottom as well.
 """
@@ -261,7 +261,7 @@ bottom as well.
     return
 end
 
-"""
+@doc raw"""
 
         free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
     do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
@@ -315,7 +315,6 @@ If `do_benchmark = true`: `(t_it, T_eff, A_eff, nprocs, dims)`. Otherwise `(t_to
 
 (Documentation proudly written by humans)
 """
-
 @views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
     do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
     nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
