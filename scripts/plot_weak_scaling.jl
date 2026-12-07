@@ -29,7 +29,9 @@ axT = Axis(fig[1, 2]; xlabel="number of GPUs", ylabel="T_eff per GPU [GB/s]",
 alln = Float64[]
 for (k, f) in enumerate(sort(files))
     d     = read_csv(joinpath(srcdir, f))
-    label = "$(d["machine"][1]), local $(d["local_n"][1])³ per GPU"
+    # the file name tells the series apart: weak_scaling_<machine>[_smooth_hide|_smooth_nohide].csv
+    tag   = occursin("_smooth_hide", f) ? ", smooth, hide_comm" : occursin("_smooth_nohide", f) ? ", smooth, no hiding" : ""
+    label = "$(d["machine"][1]), local $(d["local_n"][1])³ per GPU$(tag)"
     n     = num(d["nprocs"]); p = sortperm(n); n = n[p]
     t     = num(d["t_it_s"])[p]
     col   = Makie.wong_colors()[mod1(k, 7)]

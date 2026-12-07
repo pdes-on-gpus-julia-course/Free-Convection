@@ -1,0 +1,5 @@
+machine,nprocs,dims,local_n,global_nx,global_ny,global_nz,t_it_s,T_eff_per_proc_GBs,nt,t_total_s,niter_tot,t_it_wall_s,T_eff_wall_per_proc_GBs
+gh200,1,1x1x1,256,256,256,256,1.975269e-03,944.967,0,NaN,0,NaN,NaN
+gh200,8,2x2x2,256,510,510,510,2.288549e-03,815.610,0,NaN,0,NaN,NaN
+gh200,16,4x2x2,256,1018,510,510,2.404740e-03,776.202,0,NaN,0,NaN,NaN
+gh200,4,2x2x1,256,510,510,256,2.172680e-03,859.106,0,NaN,0,NaN,NaN
