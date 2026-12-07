@@ -41,6 +41,7 @@ Solver: `free_convection_3d_xpu_mpi.jl` (ImplicitGlobalGrid, halo exchange in ev
 | GPUs | nodes | dims | global grid | t_it [s] | T_eff per GPU [GB/s] | efficiency E |
 |---|---|---|---|---|---|---|
 | 1 | 1 | 1×1×1 | 256 × 256 × 256 | 1.95e-3 | 957 | 1.00 |
+| 2 | 1 | 2×1×1 | 510 × 256 × 256 | 2.08e-3 | 900 | 0.94 |
 | 4 | 1 | 2×2×1 | 510 × 510 × 256 | 2.15e-3 | 867 | 0.91 |
 | 8 | 2 | 2×2×2 | 510 × 510 × 510 | 2.29e-3 | 816 | 0.85 |
 | 16 | 4 | 4×2×2 | 1018 × 510 × 510 | 2.45e-3 | 760 | 0.79 |
@@ -49,7 +50,7 @@ The global sizes are d·(256 − 2) + 2 per direction, because neighbouring loca
 
 ![Weak scaling on GH200](figures/weak_scaling.png)
 
-- **Efficiency.** The efficiency is 91% on one node (4 GPUs), 85% on 2 nodes and 79% on 4 nodes. It drops a little with every step, because each GPU gets more neighbours: 2 at 4 GPUs (2×2×1), 3 at 8 GPUs (2×2×2), and up to 4 at 16 GPUs (4×2×2). Every neighbour adds one halo exchange of Vx, Vy and Vz per inner iteration.
-- **Where the time goes.** From 1 to 4 GPUs the time per iteration grows by 0.20 ms, although all GPUs are on one node. So already the intra-node halo exchange costs about 10% of an iteration. The step to several nodes (8 and 16 GPUs) adds only about 0.13–0.17 ms each, so the inter-node network is not the main bottleneck.
-- **Missing data.** The 2-GPU run (2×1×1) is not in the CSV. The wall-clock columns are NaN, because the runs used NT = 0. The real time loop also does global reductions (`MPI.Allreduce` for the convergence check and β update), which are not in these numbers.
+- **Efficiency.** The efficiency is 94% with 2 GPUs, 91% on one full node (4 GPUs), 85% on 2 nodes and 79% on 4 nodes. It drops a little with every step, because each GPU gets more neighbours: 1 at 2 GPUs (2×1×1), 2 at 4 GPUs (2×2×1), 3 at 8 GPUs (2×2×2), and up to 4 at 16 GPUs (4×2×2). Every neighbour adds one halo exchange of Vx, Vy and Vz per inner iteration.
+- **Where the time goes.** The first neighbour costs the most: from 1 to 2 GPUs (same node) the time per iteration grows by 0.12 ms, about 6%. Every further step adds 0.08 ms (2 → 4 GPUs, same node), 0.13 ms (4 → 8, 2 nodes) and 0.17 ms (8 → 16, 4 nodes). So most of the cost is the halo exchange itself, and the step to the inter-node network adds only a little.
+- **Wall clock not measured.** The wall-clock columns are NaN, because the runs used NT = 0. The real time loop also does global reductions (`MPI.Allreduce` for the convergence check and β update), which are not in these numbers.
 - **Possible improvement.** The halo exchange is not overlapped with computation yet. With `@hide_communication` from ParallelStencil the boundary update could run while the inner points are computed, which should bring the efficiency closer to 1.
