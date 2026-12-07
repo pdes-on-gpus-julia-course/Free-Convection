@@ -1,0 +1,14 @@
+Theory: single roll a = π/2, Ra_c = 761.01, dσ/dRa = 0.01621
+  Ra =  700.0  ny =  32  it =      0  t* = 0.0000  Vrms* = 1.1409e-02  PT iter/step = 2560
+  Ra =  700.0  ny =  32  it =    500  t* = 0.0800  Vrms* = 8.0671e-03  PT iter/step = 528
+  Ra =  700.0  ny =  32  it =   1000  t* = 0.1601  Vrms* = 5.7092e-03  PT iter/step = 520
+  Ra =  700.0  ny =  32  it =   1500  t* = 0.2401  Vrms* = 4.0411e-03  PT iter/step = 517
+  Ra =  700.0  ny =  32  done: 1880 steps, t* = 0.3010, 565.8 s
+ny =  32  Ra =  700.0  σ =  -4.3171  (theory  -0.9890)
+  Ra = 1000.0  ny =  32  it =      0  t* = 0.0000  Vrms* = 1.6299e-02  PT iter/step = 2560
+  Ra = 1000.0  ny =  32  it =    500  t* = 0.0800  Vrms* = 1.5596e-02  PT iter/step = 264
+  Ra = 1000.0  ny =  32  it =   1000  t* = 0.1601  Vrms* = 1.4943e-02  PT iter/step = 260
+  Ra = 1000.0  ny =  32  it =   1500  t* = 0.2401  Vrms* = 1.4321e-02  PT iter/step = 259
+  Ra = 1000.0  ny =  32  done: 1880 steps, t* = 0.3010, 245.0 s
+ny =  32  Ra = 1000.0  σ =  -0.5312  (theory   3.8744)
+ny =  32  Ra_c =  1042.09  error vs theory = +36.94 %
