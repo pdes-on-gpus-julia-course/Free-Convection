@@ -1,0 +1,48 @@
+name: CI
+
+# CPU-only tests (USE_GPU is not set, so ParallelStencil uses the Threads backend).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JULIA_NUM_THREADS: 2
+
+jobs:
+  unit:
+    name: Kernel unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Install test environment
+        run: julia --project=test -e 'using Pkg; Pkg.instantiate()'
+      - name: Run kernel tests
+        run: julia --project=test test/runtests.jl
+
+  smoke:
+    name: Small end-to-end runs (16³, 3 steps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Install project environment
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      - name: Single-xPU run
+        run: julia --project=. test/smoke_single.jl
+      - name: MPI version on 1 process (must match the single-xPU run)
+        run: julia --project=. test/smoke_mpi.jl
