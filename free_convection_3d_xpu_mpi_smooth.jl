@@ -13,6 +13,10 @@ using LinearAlgebra
 using WriteVTK
 # backend: USE_GPU=true in the environment selects CUDA, otherwise Threads (CPU)
 const USE_GPU = parse(Bool, get(ENV, "USE_GPU", "false"))
+# HIDE_COMM=false switches off @hide_communication (for comparison); PROFILE=true only runs a short
+# benchmark with the timed iterations between CUDA.Profile.start/stop (for nsys --capture-range=cudaProfilerApi)
+const HIDE_COMM = parse(Bool, get(ENV, "HIDE_COMM", "true"))
+const PROFILE   = parse(Bool, get(ENV, "PROFILE", "false"))
 @static if USE_GPU
     using CUDA
 end
@@ -32,19 +36,22 @@ using Random
 # zero-flux BC on the tangential faces: each boundary point copies its inward neighbour. The launch range is the
 # largest array (nx+1, ny+1, nz+1), so every array is bounds-checked against its own size. Edges/corners read the
 # diagonal interior point directly (= the sequential face-by-face result) instead of a neighbour another thread writes.
-# With MPI this is applied on every local face; on faces shared with a neighbour process the values are
-# overwritten right after by update_halo!, so only the physical boundaries keep them.
+# With MPI the bx*/by*/bz* flags mark the physical faces of the global domain; the BC is applied on those only,
+# after update_halo! has filled the MPI faces, so it runs outside @hide_communication.
 @inline inward(i, n) = i == 1 ? 2 : (i == n ? n-1 : i)
-@parallel_indices (ix, iy, iz) function boundary_V!(Vx, Vy, Vz)
+@parallel_indices (ix, iy, iz) function boundary_V!(Vx, Vy, Vz, bx1, bx2, by1, by2, bz1, bz2)
     nx, ny, nz = size(Vx, 1) - 1, size(Vx, 2), size(Vx, 3)   # Vx: (nx+1, ny, nz), Vy: (nx, ny+1, nz), Vz: (nx, ny, nz+1)
-    if ix <= nx+1 && iy <= ny && iz <= nz && (iy == 1 || iy == ny || iz == 1 || iz == nz)
-        Vx[ix, iy, iz] = Vx[ix, inward(iy, ny), inward(iz, nz)]
+    onx = (bx1 && ix == 1) || (bx2 && ix == nx)
+    ony = (by1 && iy == 1) || (by2 && iy == ny)
+    onz = (bz1 && iz == 1) || (bz2 && iz == nz)
+    if ix <= nx+1 && iy <= ny && iz <= nz && (ony || onz)
+        Vx[ix, iy, iz] = Vx[ix, ony ? inward(iy, ny) : iy, onz ? inward(iz, nz) : iz]
     end
-    if ix <= nx && iy <= ny+1 && iz <= nz && (ix == 1 || ix == nx || iz == 1 || iz == nz)
-        Vy[ix, iy, iz] = Vy[inward(ix, nx), iy, inward(iz, nz)]
+    if ix <= nx && iy <= ny+1 && iz <= nz && (onx || onz)
+        Vy[ix, iy, iz] = Vy[onx ? inward(ix, nx) : ix, iy, onz ? inward(iz, nz) : iz]
     end
-    if ix <= nx && iy <= ny && iz <= nz+1 && (ix == 1 || ix == nx || iy == 1 || iy == ny)
-        Vz[ix, iy, iz] = Vz[inward(ix, nx), inward(iy, ny), iz]
+    if ix <= nx && iy <= ny && iz <= nz+1 && (onx || ony)
+        Vz[ix, iy, iz] = Vz[onx ? inward(ix, nx) : ix, ony ? inward(iy, ny) : iy, iz]
     end
     return
 end
@@ -97,25 +104,32 @@ end
     return
 end
 # One full pseudo-transient iteration (all kernels of the inner loop):
-# stresses -> residual -> search vector + velocity update -> boundary conditions -> halo exchange.
+# stresses -> residual -> search vector + velocity update (with hidden halo exchange) -> physical boundary condition.
 # R, θ̇ and P are those of the velocity before this iteration's update.
 function compute!(β, Vx, Vy, Vz,
                    Dx, Dy, Dz,
                    Rx, Ry, Rz,
                    τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
-                   P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz
+                   P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz,
+                   b_width, phys, hide_comm
                    )
     # strain rates + stresses
     @parallel compute_τ!(P, τxx, τyy, τzz, τxy, τxz, τyz, P0, θ̇, Vx, Vy, Vz, η, δ, _dx, _dy, _dz)
     # compute residual
     @parallel compute_R!(Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, P, T, ρgα, _dx, _dy, _dz)
-    # update search vector and solution
+    # update search vector and solution; the halo exchange runs behind the interior update
     α = 0.99 * (1 + β)
-    @parallel update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
-    # boundary conditions
-    @parallel boundary_V!(Vx, Vy, Vz)
-    # exchange the velocity on the faces shared with neighbour processes
-    update_halo!(Vx, Vy, Vz)
+    if hide_comm
+        @hide_communication b_width begin
+            @parallel update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
+            update_halo!(Vx, Vy, Vz)
+        end
+    else
+        @parallel update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
+        update_halo!(Vx, Vy, Vz)
+    end
+    # boundary conditions, only on the physical faces (the MPI faces were just filled by the halo exchange)
+    @parallel boundary_V!(Vx, Vy, Vz, phys...)
     return
 end
 @parallel function advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
@@ -146,12 +160,19 @@ end
 
 @views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
     do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
-    nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0)
+    nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
+    hide_comm=HIDE_COMM, profile=PROFILE)
     # noise_amp: amplitude of the perturbation (in units of ΔT); noise_length: shortest wavelength of the smooth noise [m]
     # nout: write the .pvd/.vti output every nout physical time steps (and at the last step)
     # MPI / global grid (MPI is initialised only once, so the function can be called repeatedly)
     # select_device=false: on daint every rank sees exactly one GPU (srun --gpus-per-task=1)
     me, dims, nprocs, coords, comm = init_global_grid(nx, ny, nz; init_MPI=!MPI.Initialized(), select_device=false, quiet=true)
+    # hidden communication: width of the boundary slab that is computed before the halo exchange starts
+    # (wider in x, the fastest-varying memory dimension); phys flags mark the physical faces of the global domain
+    b_width = (16, 4, 4)
+    phys = (coords[1] == 0, coords[1] == dims[1] - 1,
+            coords[2] == 0, coords[2] == dims[2] - 1,
+            coords[3] == 0, coords[3] == dims[3] - 1)
     max_g(A) = MPI.Allreduce(maximum(abs, A), MPI.MAX, comm)
     sum_g(x) = MPI.Allreduce(x, MPI.SUM, comm)
     # physics
@@ -258,7 +279,7 @@ end
             t_b = Base.time()
             for _ in 1:n
                 compute!(β, Vx, Vy, Vz, Dx, Dy, Dz, Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
-                         P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz)
+                         P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz, b_width, phys, hide_comm)
             end
             @static if USE_GPU CUDA.synchronize() end
             MPI.Barrier(comm)
@@ -270,11 +291,14 @@ end
         n_w  = MPI.Allreduce(ceil(Int, 0.5 / (t_10 / 10)), MPI.MAX, comm)
         time_iterations(n_w)
         n_b  = MPI.Allreduce(max(nbench, ceil(Int, 1.0 / (t_10 / 10))), MPI.MAX, comm)
+        # with profile=true, nsys records only these timed iterations (no compilation, no warm-up)
+        @static if USE_GPU if profile CUDA.Profile.start() end end
         t_it = time_iterations(n_b) / n_b
+        @static if USE_GPU if profile CUDA.Profile.stop() end end
         T_eff = A_eff / t_it
         if me == 0
-            @printf("Benchmark (%d procs, dims = %s, local %d×%d×%d, global %d×%d×%d): t_it = %1.3e s, T_eff = %1.2f GB/s per process\n",
-                    nprocs, string(dims), nx, ny, nz, nx_g(), ny_g(), nz_g(), t_it, T_eff)
+            @printf("Benchmark (%d procs, dims = %s, local %d×%d×%d, global %d×%d×%d, hide_comm = %s): t_it = %1.3e s, T_eff = %1.2f GB/s per process\n",
+                    nprocs, string(dims), nx, ny, nz, nx_g(), ny_g(), nz_g(), hide_comm, t_it, T_eff)
         end
         finalize_global_grid(; finalize_MPI=finalize_MPI)
         return (t_it = t_it, T_eff = T_eff, A_eff = A_eff, nprocs = nprocs, dims = dims)
@@ -322,7 +346,7 @@ end
             for iter in 1:niter
                 compute!(β, Vx, Vy, Vz, Dx, Dy, Dz, Rx, Ry, Rz,
                          τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
-                         P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz)
+                         P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz, b_width, phys, hide_comm)
                 niter_tot += 1
                 # check convergence
                 if iter % nchck == 0
@@ -414,5 +438,11 @@ end
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    free_convection_3d(nx=64, ny=64, nz=64, nt=2000, nout=20, output_convergence=false, do_visu=false, save_to="pvd")
+    if PROFILE
+        # local grid per process from NLOC (default 128), e.g. NLOC=256 sbatch scripts/sbatch_profile.sh ...
+        nloc = parse(Int, get(ENV, "NLOC", "128"))
+        free_convection_3d(nx=nloc, ny=nloc, nz=nloc, do_visu=false, do_benchmark=true, nbench=50)
+    else
+        free_convection_3d(nx=64, ny=64, nz=64, nt=2000, nout=20, output_convergence=false, do_visu=false, save_to="pvd")
+    end
 end
