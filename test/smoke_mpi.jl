@@ -1,6 +1,7 @@
 # The MPI version on ONE process must reproduce the single-xPU version (same seed, same grid).
-# Run after smoke_single.jl: julia --project=. test/smoke_mpi.jl
+# Run after smoke_single.jl: julia --project=test/e2e test/smoke_mpi.jl
 using Test, Serialization
+ENV["USE_VISU"] = "false"     # do not load CairoMakie
 include(joinpath(@__DIR__, "..", "free_convection_3d_xpu_mpi.jl"))
 
 const N, NT = 16, 3

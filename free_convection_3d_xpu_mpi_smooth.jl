@@ -6,7 +6,11 @@
 # Run (from the repository root), e.g. with 4 processes:
 #   locally (1 process):  USE_GPU=true julia --project=. free_convection_3d_xpu_mpi_smooth.jl
 #   on daint (4 GPUs):    sbatch scripts/sbatch_mpi_gpu.sh free_convection_3d_xpu_mpi_smooth.jl
-using CairoMakie
+# plotting: USE_VISU=false in the environment skips loading CairoMakie (used on CI); do_visu must then be false
+const USE_VISU = parse(Bool, get(ENV, "USE_VISU", "true"))
+@static if USE_VISU
+    using CairoMakie
+end
 using Printf
 using LinearAlgebra
 

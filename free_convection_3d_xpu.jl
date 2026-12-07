@@ -1,4 +1,8 @@
-using CairoMakie
+# plotting: USE_VISU=false in the environment skips loading CairoMakie (used on CI); do_visu must then be false
+const USE_VISU = parse(Bool, get(ENV, "USE_VISU", "true"))
+@static if USE_VISU
+    using CairoMakie
+end
 using Printf
 using LinearAlgebra
 using BenchmarkTools

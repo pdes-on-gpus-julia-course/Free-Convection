@@ -31,8 +31,10 @@ jobs:
         run: julia --project=test test/runtests.jl
 
   smoke:
-    name: Small end-to-end runs (16³, 3 steps)
+    name: Small end-to-end runs (16³, 3 steps, no CairoMakie/CUDA)
     runs-on: ubuntu-latest
+    env:
+      USE_VISU: 'false'
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -40,9 +42,9 @@ jobs:
         with:
           version: '1.12'
       - uses: julia-actions/cache@v2
-      - name: Install project environment
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      - name: Install e2e environment (no CairoMakie, no CUDA)
+        run: julia --project=test/e2e -e 'using Pkg; Pkg.instantiate()'
       - name: Single-xPU run
-        run: julia --project=. test/smoke_single.jl
+        run: julia --project=test/e2e test/smoke_single.jl
       - name: MPI version on 1 process (must match the single-xPU run)
-        run: julia --project=. test/smoke_mpi.jl
+        run: julia --project=test/e2e test/smoke_mpi.jl

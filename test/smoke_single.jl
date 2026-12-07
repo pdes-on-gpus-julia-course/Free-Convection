@@ -1,6 +1,7 @@
 # Short end-to-end run of free_convection_3d_xpu.jl (16³, 3 time steps) on the CPU.
-# Uses the root environment (julia --project=. test/smoke_single.jl). Saves the result for smoke_mpi.jl.
+# Uses the environment test/e2e (no CairoMakie, no CUDA) (julia --project=test/e2e test/smoke_single.jl). Saves the result for smoke_mpi.jl.
 using Test, Serialization
+ENV["USE_VISU"] = "false"     # do not load CairoMakie
 include(joinpath(@__DIR__, "..", "free_convection_3d_xpu.jl"))
 
 const N, NT = 16, 3
