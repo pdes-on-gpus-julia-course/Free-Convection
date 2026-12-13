@@ -275,6 +275,8 @@ end
         # advection step
         @parallel (1:nx-2, 1:ny-2, 1:nz-2) compute_F!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Vx, Vy, Vz)
         @parallel advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
+        # the diffusion step reads the halo cells, so they must hold the advected T as well
+        update_halo!(T)
         # heat diffusion flux
         @parallel compute_qT!(qTx, qTy, qTz, T, λ_ρCp, _dx, _dy, _dz)
         # diffusion step
