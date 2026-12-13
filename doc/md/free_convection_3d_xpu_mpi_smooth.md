@@ -160,6 +160,9 @@ If `do_benchmark = true`: `(t_it, T_eff, A_eff, nprocs, dims)`. Otherwise `(t_to
     # nout: write the .pvd/.vti output every nout physical time steps (and at the last step)
     # MPI / global grid (MPI is initialised only once, so the function can be called repeatedly)
     # select_device=false: on daint every rank sees exactly one GPU (srun --gpus-per-task=1)
+    # check the arguments before the global grid is set up (an error after init_global_grid would leave it initialised)
+    heating in (:bottom, :internal, :mixed) ||
+        throw(ArgumentError("heating must be :bottom, :internal or :mixed, got :$heating"))
     me, dims, nprocs, coords, comm = init_global_grid(nx, ny, nz; init_MPI=!MPI.Initialized(), select_device=false, quiet=true)
     # hidden communication: width of the boundary slab that is computed before the halo exchange starts
     # (wider in x, the fastest-varying memory dimension); phys flags mark the physical faces of the global domain
@@ -180,8 +183,6 @@ If `do_benchmark = true`: `(t_it, T_eff, A_eff, nprocs, dims)`. Otherwise `(t_to
     λ_ρCp = ρgα * ΔT * ly^3 / Ra / η # thermal diffusivity
     # heating mode: :bottom (fixed hot bottom, no source), :internal (insulating bottom, volumetric source),
     # :mixed (fixed hot bottom + volumetric source). :bottom forces Hstar = 0.
-    heating in (:bottom, :internal, :mixed) ||
-        throw(ArgumentError("heating must be :bottom, :internal or :mixed, got :$heating"))
     insulated_bottom = heating == :internal #boolean
     heating == :bottom && (Hstar = 0.0)
     H_ρCp = Hstar * λ_ρCp * ΔT / ly^2

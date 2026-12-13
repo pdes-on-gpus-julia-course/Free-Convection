@@ -102,7 +102,7 @@ end
     nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
     hide_comm=HIDE_COMM, profile=PROFILE, heating=:bottom, Hstar = 0.0)
 
-Solve 3D free convection (Boussinesq equations) on a optionally multi-GPU grid using ImplicitGlobalGrid: 
+Solve 3D free convection (Boussinesq equations) on an optionally multi-GPU grid using ImplicitGlobalGrid: 
 a pseudo-transient Stokes solver for an isoviscous fluid with infinite Prandtl number in a rectangular three dimensional box $[-l_x/2,\, l_x/2] \times [-l_y/2,\, l_y/2] \times [-l_z/2,\, l_z/2]$.
 The boundary conditions are a hot bottom plate with temperature $+\Delta T / 2$ and a cold top plate $-\Delta T /2$. The sides are insulating. The `:internal` branch 
 begins from the conductive steady state. We obtain it by starting with the heat equation
@@ -129,13 +129,13 @@ $$
 
 # Keywords 
 - `nx::Int = 50` local grid size in $x$ direction per process including the two cells that overlap with the neighbor process 
-- `nt:Int = 1000` number of physical time steps in each of which one Stokes solve and one temperature update happens 
+- `nt::Int = 1000` number of physical time steps in each of which one Stokes solve and one temperature update happens 
 - `do_visu::Bool = true` record an animation of the temperature distribution along the mid-$x$ plane and store it as an mp4 video (only process 0 does this)
 - `output_convergence::Bool = false` print the number of iterations Powell-Hestenes iterations per time step
 - `niter_debug::Int = 10` print the solver progress every `niter_debug` time steps  (only process 0 prints)
 - `save_to::String = ""` write the VTK snapshots of the temperature to `out/free_convection_3d_xpu_mpi_smooth/` every `nout` steps
 - `do_benchmark::Bool = false` benchmark the `compute!` function. Note that this does not use BenchmarkTools but rather a manual benchmark on purpose.
-- `nbench::Int = 100` minimium number of iterations in the benchmark 
+- `nbench::Int = 100` minimum number of iterations in the benchmark 
 - `finalize_MPI::Bool = true` can be passed to `finalize_global_grid` as false, so that MPI can be reused. For instance in the case of several calls to free_convection_3d in sequence (e.g. a sweep) 
 - `noise_amp::Float64 = 0.5` amplitude of the initial temperature perturbation normalized by $\Delta T$ 
 - `noise_length::Float64 = 2` shortest wavelength in m of the smooth noise 
@@ -157,6 +157,9 @@ If `do_benchmark = true`: `(t_it, T_eff, A_eff, nprocs, dims)`. Otherwise `(t_to
     # nout: write the .pvd/.vti output every nout physical time steps (and at the last step)
     # MPI / global grid (MPI is initialised only once, so the function can be called repeatedly)
     # select_device=false: on daint every rank sees exactly one GPU (srun --gpus-per-task=1)
+    # check the arguments before the global grid is set up (an error after init_global_grid would leave it initialised)
+    heating in (:bottom, :internal, :mixed) ||
+        throw(ArgumentError("heating must be :bottom, :internal or :mixed, got :$heating"))
     me, dims, nprocs, coords, comm = init_global_grid(nx, ny, nz; init_MPI=!MPI.Initialized(), select_device=false, quiet=true)
     # hidden communication: width of the boundary slab that is computed before the halo exchange starts
     # (wider in x, the fastest-varying memory dimension); phys flags mark the physical faces of the global domain
@@ -444,7 +447,7 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     if PROFILE
-        # local grid per process from NLOC (default 128), e.g. NLOC=256 sbatch scripts/sbatch_profile.sh ...
+        # local grid per process from NLOC (default 128), e.g. PROFILE=true NLOC=256 with nsys --capture-range=cudaProfilerApi
         nloc = parse(Int, get(ENV, "NLOC", "128"))
         free_convection_3d(nx=nloc, ny=nloc, nz=nloc, do_visu=false, do_benchmark=true, nbench=50)
     else
