@@ -162,3 +162,6 @@ end
 end
 
 end
+
+# extra kernel tests (MPI face flags, heat source, buoyancy, upwinding in every direction, conservation)
+include(joinpath(@__DIR__, "kernels_extra.jl"))

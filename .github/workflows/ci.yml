@@ -31,7 +31,7 @@ jobs:
         run: julia --project=test test/runtests.jl
 
   smoke:
-    name: Small end-to-end runs (16³, 3 steps, no CairoMakie/CUDA)
+    name: Small end-to-end runs (CPU, 3 steps, no CairoMakie/CUDA)
     runs-on: ubuntu-latest
     env:
       USE_VISU: 'false'
@@ -48,3 +48,9 @@ jobs:
         run: julia --project=test/e2e test/smoke_single.jl
       - name: MPI version on 1 process (must match the single-xPU run)
         run: julia --project=test/e2e test/smoke_mpi.jl
+      - name: Final solver on 1 process (hide_comm, heating modes)
+        run: julia --project=test/e2e test/smoke_smooth.jl
+      - name: Domain decomposition, 2 MPI processes vs 1
+        run: |
+          julia --project=test/e2e test/smoke_decomp.jl
+          julia --project=test/e2e -e 'using MPI; run(`$(MPI.mpiexec()) -n 2 $(Base.julia_cmd()) --project=test/e2e test/smoke_decomp.jl`)'
