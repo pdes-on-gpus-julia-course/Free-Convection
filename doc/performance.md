@@ -44,8 +44,13 @@ Comparison of one inner iteration before and after the kernel fusion, measured w
 
 | n | t_it [s] before | t_it [s] after | speed-up | T_eff [GB/s] before | T_eff [GB/s] after | kernel traffic / t_it [GB/s] before | after |
 |---|---|---|---|---|---|---|---|
-| 128 | – | – | – | – | – | – | – |
-| 256 | – | – | – | – | – | – | – |
+| 128 | 4.21e-4 | 2.75e-4 | 1.53× | 550 | 842 | 2326 | 2254 |
+| 256 | 2.73e-3 | 1.95e-3 | 1.40× | 685 | 956 | 2916 | 2576 |
+
+Measured on the GH200 (Daint), raw data [`results/fusion_gh200.csv`](../results/fusion_gh200.csv).
+
+- **Speed-up.** The fusion makes one inner iteration 1.53× faster at 128³ and 1.40× faster at 256³. At 256³ this is close to the bound of about 1.6× from the saved memory traffic, so the gain comes almost entirely from moving fewer bytes.
+- **Kernel traffic.** Both variants move their real traffic at a similar rate (2.3–2.9 TB/s on the GH200's caches and HBM). The unfused code is not slower per byte, it simply moves about 1.6× more bytes. At 128³ the unfused version also pays for 17 instead of 4 launches per iteration, which is why the speed-up is larger there.
 
 ![Kernel fusion: time per iteration and T_eff](figures/fusion.png)
 

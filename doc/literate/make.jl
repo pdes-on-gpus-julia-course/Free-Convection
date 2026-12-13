@@ -1,7 +1,7 @@
 # Render the solver scripts into Markdown with Literate.jl (lecture 8). The scripts are not executed (they need a
 # GPU and MPI). Output: doc/md/<script>.md, rendered by GitHub.
 #   julia --project=doc/literate doc/literate/make.jl          (from the repository root)
-# Runs automatically on every push via .github/workflows/literate.yml.
+# Run it by hand after changing one of the scripts below, and commit the regenerated doc/md/*.md.
 #
 # The scripts are plain Julia files, not written in Literate's format, so `docs_as_text` adapts them first
 # (only for the rendering, the scripts themselves are unchanged):
@@ -15,7 +15,8 @@ const OUTDIR  = joinpath(ROOT, "doc", "md")
 const SCRIPTS = ["free_convection_2d_template.jl",
                  "free_convection_3d.jl",
                  "free_convection_3d_xpu.jl",
-                 "free_convection_3d_xpu_mpi_smooth.jl"]
+                 "free_convection_3d_xpu_mpi_smooth.jl",
+                 joinpath("src", "kernels_3d.jl")]      # the shared kernels, with their docstrings
 
 const DOC_OPENERS = ("@doc raw\"\"\"", "\"\"\"")   # raw docstrings (LaTeX-safe) and plain ones
 

@@ -5,9 +5,9 @@ absolute residual) or the fields are stored in Float32? Every run starts from th
 real model `free_convection_3d()`; only εtol or the precision changes. The reference is Float64 with εtol = 1e-8
 (the project default). After every time step each run is compared with the reference at the same step.
 
-- Script: `scripts/tolerance_study.jl` on branch `feature/solver-tolerance` (env `N`, `NT`, `TOLS`, `REF_TOL`,
-  `PRECISION=Float64|Float32`; needs the keywords `εtol`, `T_init`, `callback` and the `PRECISION` switch of
-  `free_convection_3d_xpu.jl` on that branch); plots: `scripts/plot_tolerance.jl`; data: `results/tolerance/steps_N64.csv`, `results/tolerance/summary_N64.csv`
+- Script: `scripts/tolerance_study.jl` (env `N`, `NT`, `TOLS`, `REF_TOL`, `PRECISION=Float64|Float32`; it uses the
+  keywords `εtol`, `T_init`, `callback` and the `PRECISION` switch of `free_convection_3d_xpu.jl`); plots:
+  `scripts/plot_tolerance.jl`; data: `results/tolerance/steps_N64.csv`, `results/tolerance/summary_N64.csv`
 - Setup: 64³ grid, box 20 × 10 × 10, Ra = 1e6, 300 time steps, 1 GH200 GPU (daint).
   The 300 steps cover the transient from noise to vigorous convection (Vrms·ly/κ grows from 62 to 1513, Nu = 16.3 at the end).
 - Float32 is an experiment only: the project uses Float64. `PRECISION=Float32` changes the storage of all fields;
