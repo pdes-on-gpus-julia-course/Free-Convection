@@ -1,9 +1,10 @@
-# End-to-end checks of the final solver free_convection_3d_xpu_mpi_smooth.jl on ONE process (CPU, small grid).
+# End-to-end checks of the final solver src/solver_mpi.jl on ONE process (CPU, small grid).
 #   julia --project=test/e2e test/smoke_smooth.jl
 # MPI is initialised once and kept alive between the runs (finalize_MPI=false), then finalised at the end.
 using Test
-ENV["USE_VISU"] = "false"     # do not load CairoMakie
-include(joinpath(@__DIR__, "..", "free_convection_3d_xpu_mpi_smooth.jl"))
+include("e2e/setup.jl")
+include(joinpath(@__DIR__, "..", "src/solver_mpi.jl"))
+include("reference_solution.jl")
 
 const N, NT = 40, 3           # nx must be larger than 2 × b_width[1] = 32 for @hide_communication
 run_fc(; kw...) = free_convection_3d(; nx=N, ny=N, nz=N, nt=NT, do_visu=false, niter_debug=typemax(Int),
@@ -30,12 +31,42 @@ run_fc(; kw...) = free_convection_3d(; nx=N, ny=N, nz=N, nt=NT, do_visu=false, n
         @test T4[2:end-1, end, 2:end-1] == T[2:end-1, end, 2:end-1]
     end
 
-    r_hide   = run_fc(hide_comm=true)
-    r_nohide = run_fc(hide_comm=false)
+    @testset "steady conduction between fixed temperature planes (Nu = 1)" begin
+        nx, ny, nz = 11, 9, 8
+        dx, dy, dz = 2.0/nx, 1.0/ny, 1.5/nz
+        ΔT, λ = 1.0, 0.3
+        # The Dirichlet values live on the first and last y planes.
+        H = (ny - 1) * dy
+        T0 = [ΔT * (0.5 - (j - 1)/(ny - 1)) for i in 1:nx, j in 1:ny, k in 1:nz]
+        T = @zeros(nx, ny, nz)
+        T[2:end-1, 2:end-1, 2:end-1] .= T0[2:end-1, 2:end-1, 2:end-1]
+        qTx, qTy, qTz = @zeros(nx-1, ny-2, nz-2), @zeros(nx-2, ny-1, nz-2), @zeros(nx-2, ny-2, nz-1)
+        Δt = min(dx, dy, dz)^2 / (6.1λ)
+        boundary_condition_T!(T, ΔT, (0, 0, 0), (1, 1, 1), false)
+        for _ in 1:10
+            @parallel compute_qT!(qTx, qTy, qTz, T, λ, 1/dx, 1/dy, 1/dz)
+            @parallel diffusion_step!(T, qTx, qTy, qTz, Δt, 0.0, 1/dx, 1/dy, 1/dz)
+            boundary_condition_T!(T, ΔT, (0, 0, 0), (1, 1, 1), false)
+        end
+        @test T ≈ T0 rtol=1e-13
+        @test all(iszero, qTx) && all(iszero, qTz)
+        Nu = qTy ./ (λ * ΔT / H)
+        @test maximum(abs, Nu .- 1.0) < 1e-13
+    end
 
-    @testset "bottom heating: sane result" begin
+    r_hide   = run_fc(hide_comm=true, check_flux=true)
+    r_nohide = run_fc(hide_comm=false)
+    check_reference(r_hide)
+
+    @testset "bottom heating: Stokes convergence and insulated side walls" begin
         @test r_hide.nprocs == 1
         @test r_hide.niter_tot > 0
+        @test r_hide.converged
+        @test 0 <= r_hide.residual < 1e-8
+        @test 0 <= r_hide.divergence < 1e-8
+        @test isfinite(r_hide.time) && r_hide.time > 0
+        @test r_hide.wall_flux == 0.0  # measured between advection and diffusion
+        @test isnothing(r_nohide.wall_flux)
         @test all(isfinite, r_hide.T)
         @test maximum(abs, r_hide.T) <= 0.5 + 1e-12        # T stays within the boundary values ±ΔT/2
         @test all(r_hide.T[:, end, :] .== -0.5)            # cold top
@@ -53,7 +84,11 @@ run_fc(; kw...) = free_convection_3d(; nx=N, ny=N, nz=N, nt=NT, do_visu=false, n
     end
 
     @testset "heating = :internal: insulated bottom, heated interior" begin
-        r = run_fc(heating=:internal, Hstar=10.0)
+        r = run_fc(heating=:internal, Hstar=10.0, check_flux=true)
+        @test r.wall_flux == 0.0       # includes the insulated bottom
+        @test r.converged
+        @test 0 <= r.residual < 1e-8
+        @test 0 <= r.divergence < 1e-8
         @test all(isfinite, r.T)
         @test r.T[2:end-1, 1, 2:end-1] == r.T[2:end-1, 2, 2:end-1]   # zero-flux bottom
         @test all(r.T[:, end, :] .== -0.5)                           # cold top

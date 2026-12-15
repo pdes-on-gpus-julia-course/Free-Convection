@@ -8,6 +8,7 @@ using ParallelStencil.FiniteDifferences3D
 @init_parallel_stencil(Threads, Float64, 3)
 
 include(joinpath(@__DIR__, "..", "src", "kernels_3d.jl"))
+include(joinpath(@__DIR__, "..", "src", "numerics.jl"))
 include(joinpath(@__DIR__, "reference_kernels.jl"))
 
 Random.seed!(42)
@@ -37,6 +38,44 @@ function stokes_arrays()
 end
 
 @testset "3D kernels" begin
+
+@testset "damping at rest and on invalid reductions" begin
+    β = 0.8
+    @test damping(β, 0.0, 0.0) == β
+    @test damping(β, -1.0, 4.0) ≈ 0.25
+    for bad in (NaN, Inf)
+        @test_throws DomainError damping(β, bad, 1.0)
+        @test_throws DomainError damping(β, 1.0, bad)
+    end
+end
+
+@testset "unsplit upwind advection: 3D CFL and positivity" begin
+    @test advection_dt(0.0, 0.0, 0.0) == Inf
+    @test advection_dt(2.0, 0.0, 1.0) ≈ 0.9/3
+    @test_throws DomainError advection_dt(1.0, Inf, 0.0)
+    @test_throws DomainError advection_dt(1.0, 0.0, -0.1)
+    # With three simultaneous outflows of unit rate, the old step 1/2.1
+    # makes the central value negative: 1 - 3/2.1 < 0.
+    T = @zeros(nx, ny, nz)
+    i, j, k = nx ÷ 2, ny ÷ 2, nz ÷ 2
+    T[i, j, k] = 1.0
+    Vx, Vy, Vz = @zeros(nx+1, ny, nz), @zeros(nx, ny+1, nz), @zeros(nx, ny, nz+1)
+    Vx .= dx
+    Vy .= -dy
+    Vz .= dz
+    rates = (maximum(abs, Vx)/dx, maximum(abs, Vy)/dy, maximum(abs, Vz)/dz)
+    Δt = advection_dt(rates...)
+    @test 0 < Δt * sum(rates) <= 1
+    Fs = ntuple(_ -> @zeros(nx-2, ny-2, nz-2), 6)
+    @parallel (1:nx-2, 1:ny-2, 1:nz-2) compute_F!(Fs..., T, Vx, Vy, Vz)
+    @parallel advection_step!(Fs..., T, Δt, _dx, _dy, _dz)
+    @test minimum(T) >= 0.0
+    @test sum(T) ≈ 1.0
+    @test T[i, j, k] ≈ 1 - Δt * sum(rates) atol=1e-14
+    @test T[i+1, j, k] ≈ Δt
+    @test T[i, j-1, k] ≈ Δt
+    @test T[i, j, k+1] ≈ Δt
+end
 
 @testset "compute_τ! + compute_R!: linear velocity, linear pressure" begin
     a, b, c, s, p, T0, ρgα = 0.3, -0.7, 0.2, 1.3, 2.5, 0.4, 1.7

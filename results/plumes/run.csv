@@ -1,0 +1,2 @@
+backend,nx,ny,nz,nt,time,Nu,wall_flux,failed_steps,iterations
+CUDA,96,48,48,1200,593.9033983299054,15.70632855545088,0.0,0,3765024

@@ -1,0 +1,7 @@
+*.sh text eol=lf
+*.jl text eol=lf
+*.md text eol=lf
+*.csv text eol=lf
+*.vti binary
+*.mp4 binary
+*.png binary

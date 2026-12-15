@@ -33,6 +33,8 @@ JuliaLocalPreferences.toml
 
 *.pvd
 *.vti
+!results/validation/temperature.vti
+!results/plumes/temperature.vti
 .vscode/
 
 # simulation and benchmark output (not tracked)

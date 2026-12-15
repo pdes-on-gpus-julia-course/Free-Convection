@@ -1,0 +1,77 @@
+# Compare Float64 / Float32 storage and Stokes stopping tolerances.
+# Run Float64 first to save reference fields. See results/README.md for commands.
+# The callback samples after the Stokes solve, before the temperature update.
+# Index it therefore means it-1 completed temperature advances.
+ENV["USE_VISU"] = "false"
+include(joinpath(@__DIR__, "..", "src", "solver_xpu.jl"))
+
+const N       = parse(Int, get(ENV, "N", "64"))
+const NT      = parse(Int, get(ENV, "NT", "300"))
+const TOLS    = parse.(Float64, split(get(ENV, "TOLS", PRECISION == Float64 ?
+                        "1e-8,1e-7,1e-6,1e-5,1e-4" : "1e-4,1e-5,1e-6"), ","))
+const REF_TOL = parse(Float64, get(ENV, "REF_TOL", "1e-8"))
+const RES_DIR = joinpath(@__DIR__, "..", "out", "benchmarks", "tolerance")
+const REF_DIR = joinpath(RES_DIR, "ref_N$(N)_NT$(NT)_tol$(REF_TOL)")
+const Ra, ly  = 1e6, 10.0                    # model defaults (box 20 × 10 × 10, y vertical)
+const κ       = ly^3 / Ra                    # ρgα = ΔT = η = 1 in free_convection_3d
+
+Random.seed!(1234)
+const T0 = rand(N, N, N) .- 0.5              # identical initial noise for every run and both precisions
+ref_file(it) = joinpath(REF_DIR, "T_$(lpad(it, 5, '0')).bin")
+
+# Vrms·ly/κ (velocities summed on their own grids), Nu from the conductive flux at bottom and top (T = ±1/2 sit on
+# the first/last cell centres, conduction profile → Nu = 1)
+vrms(Vx, Vy, Vz) = sqrt((sum(abs2, Vx) + sum(abs2, Vy) + sum(abs2, Vz)) / N^3) * ly / κ
+nusselt(T) = (N - 1) / 2 * (sum(T[2:end-1, 1, 2:end-1] .- T[2:end-1, 2, 2:end-1]) +
+                            sum(T[2:end-1, end-1, 2:end-1] .- T[2:end-1, end, 2:end-1])) / (N - 2)^2
+
+function run(εtol, io_steps)
+    is_ref = PRECISION == Float64 && εtol == REF_TOL
+    is_ref && mkpath(REF_DIR)
+    Tref = zeros(N, N, N)
+    t_cb = 0.0                                # time spent in the diagnostics, excluded from the wall time
+    t_last = Base.time()
+    function diagnostics(it, t, T, Vx, Vy, Vz)
+        tic = Base.time()
+        dt_wall = tic - t_last
+        Th = Array{Float64}(Array(T))
+        if is_ref
+            write(ref_file(it), Th); errL2 = errLinf = 0.0
+        else
+            read!(ref_file(it), Tref)
+            errL2, errLinf = norm(Th .- Tref) / norm(Tref), maximum(abs, Th .- Tref)
+        end
+        println(io_steps, join((PRECISION, εtol, it, t, dt_wall, vrms(Vx, Vy, Vz), nusselt(Th), errL2, errLinf), ","))
+        t_cb += Base.time() - tic
+        t_last = Base.time()
+        return nothing
+    end
+    r = free_convection_3d(; nx=N, ny=N, nz=N, nt=NT, do_visu=false, niter_debug=50, εtol=εtol,
+                           T_init=(xc, yc, zc) -> copy(T0), callback=diagnostics)
+    flush(io_steps)
+    return (r.niter_tot, r.t_total - t_cb, r.failed_steps, r.residual, r.divergence)
+end
+
+if abspath(PROGRAM_FILE) == @__FILE__
+    mkpath(RES_DIR)
+    PRECISION == Float64 || isdir(REF_DIR) || error("no reference in $REF_DIR: run the Float64 job with REF_TOL first")
+    tols = PRECISION == Float64 ? [REF_TOL; filter(!=(REF_TOL), TOLS)] : TOLS   # reference always first
+    # Use a loose tolerance for the warm-up to avoid testing a tighter Float32
+    # stopping criterion than any of the requested runs.
+    free_convection_3d(; nx=16, ny=16, nz=16, nt=2, do_visu=false, niter_debug=10^8, εtol=1e-4)
+    steps_csv   = joinpath(RES_DIR, "steps_N$(N)_$(PRECISION).csv")
+    summary_csv = joinpath(RES_DIR, "summary_N$(N)_$(PRECISION).csv")
+    open(steps_csv, "w") do io_steps
+        println(io_steps, "precision,tol,it,t,wall_step_s,Vrms,Nu,errL2_rel,errLinf")
+        open(summary_csv, "w") do io_summary
+            println(io_summary, "precision,tol,N,nt,niter_tot,iter_per_step,wall_s,backend,failed_steps,last_residual,last_divergence")
+            for εtol in unique(tols)
+                @printf("=== %s, εtol = %.0e ===\n", PRECISION, εtol)
+                niter, wall, failed, residual, divergence = run(εtol, io_steps)
+                println(io_summary, join((PRECISION, εtol, N, NT, niter, niter / NT, wall,
+                                          USE_GPU ? "gpu" : "cpu", failed, residual, divergence), ","))
+                flush(io_summary)
+            end
+        end
+    end
+end

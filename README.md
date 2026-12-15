@@ -1,111 +1,122 @@
-# Free-Convection
+# Free convection on GPUs
 
 [![CI](https://github.com/qy-lu/Free-Convection/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qy-lu/Free-Convection/actions/workflows/ci.yml)
 
-Final project for the course "Solving PDEs on GPUs" (ETH Zürich, 2026), by Thomas Lu and David Doebel.
+Qiyu Lu and David Doebel · ETH Zürich, autumn 2026
 
-This is a 3D thermal convection solver (Rayleigh–Bénard type) written in Julia with
-[ParallelStencil.jl](https://github.com/omlins/ParallelStencil.jl) and
-[ImplicitGlobalGrid.jl](https://github.com/eth-cscs/ImplicitGlobalGrid.jl). The same code runs on CPU threads, on one
-GPU, or on many GPUs with MPI. All computations use Float64.
+<p align="center"><img src="doc/media/convection_band.gif" width="700" alt="Hot plumes rising over 1200 time steps"></p>
+<p align="center"><em>Hot (red) and cold (blue) plumes, bands 0.11 < |T| < 0.19, over 1200 time steps on a 96 × 48 × 48 grid at Ra = 10⁶, rendered with scripts/view_pvd.py.</em></p>
 
-## Physics
+This is our final project for the ETH Zürich course "Solving PDEs on GPUs". It simulates thermal convection in a
+3D box heated from below, from within, or both, and runs on a CPU, on a single GPU and on several GPUs.
 
-The fluid is isoviscous and Boussinesq, with an infinite Prandtl number. In every time step a Stokes problem is solved for
-the velocity and pressure, and then the temperature is advected and diffused:
+## What the code does
+
+- Three heating modes, chosen with `HEATING`: `bottom` (hot bottom plate), `internal` (uniform heat source, insulated bottom) and `mixed` (both).
+- The solver grew step by step, from the 2D course template to a 3D CPU version, a single-device CPU/GPU version and the multi-GPU MPI version. All four are kept in the repository.
+- A study of how the solver tolerance affects cost and accuracy.
+
+## Project structure
+
+| Folder | Content |
+|---|---|
+| `src/` | The solvers. `solver_mpi.jl` is the final multi-GPU solver. `kernels_3d.jl` holds the ParallelStencil kernels shared by all 3D solvers, and `numerics.jl` the time step and damping helpers. `solver_xpu.jl` (single device) and `solver_mpi_baseline.jl` (first MPI version) are the earlier stages. |
+| `examples/` | Scripts to run: `run_convection.jl` (main entry point), `validation.jl` (long single-GPU run with heat-flux diagnostics), and the plain-array versions we started from, `free_convection_2d.jl` and `free_convection_3d_cpu.jl`. |
+| `benchmark/` | Single-GPU grid sweep, kernel fusion, solver tolerance and weak-scaling measurements. |
+| `scripts/` | Plotting (`plotting/plot_all.jl` rebuilds the performance figures from the CSVs, `plotting/plot_plumes.py` a still image of the final 3D field), Slurm jobs for Daint, and an interactive 3D viewer (`view_pvd.py`). |
+| `results/` | Raw CSV data behind all figures, and the final temperature fields of the 300-step validation run and a 1200-step run. |
+| `test/` | Kernel unit tests against analytic solutions and end-to-end runs, including the 1-rank vs. 2-rank comparison. |
+| `doc/` | Reports and annotated source code (see below). |
+
+The documentation is split into a few short reports:
+
+- [doc/model.md](doc/model.md): equations, boundary conditions and what happens in one time step
+- [doc/performance.md](doc/performance.md): single-GPU throughput, kernel fusion and weak scaling
+- [doc/tolerance.md](doc/tolerance.md): accuracy and cost of looser solver tolerances
+- [doc/validation.md](doc/validation.md): the 300-step run and the physical checks
+- [doc/setup.md](doc/setup.md): installation, all run options, Daint, tests
+
+To read the code, start with `examples/run_convection.jl`, then `src/solver_mpi.jl` and `src/kernels_3d.jl`.
+Rendered versions with docstrings (made with Literate.jl) are in [doc/md/](doc/md/).
+
+## Physics and numerics
+
+The fluid is isoviscous and Boussinesq with infinite Prandtl number, so at each time step the velocity follows
+instantaneously from the current temperature:
 
 $$
 \nabla \cdot \tau - \nabla P + \rho g \alpha \, T \, \mathbf{e}_y = 0, \qquad \nabla \cdot \mathbf{V} = 0, \qquad
-\frac{\partial T}{\partial t} + \mathbf{V} \cdot \nabla T = \lambda_{\rho C_p} \nabla^2 T + H_{\rho C_p}
+\frac{\partial T}{\partial t} + \nabla \cdot (T\mathbf{V}) = \kappa \nabla^2 T + H
 $$
 
-- The box is 20 × 10 × 10 m, $y$ points up, and $Ra = 10^6$.
-- The bottom is hot ($+\Delta T/2$) and the top is cold ($-\Delta T/2$). The side walls are insulating, and all walls are free-slip.
-- `free_convection_3d_xpu_mpi_smooth.jl` also offers internal heating: `heating = :bottom | :internal | :mixed`, with the rate `Hstar`.
-  In `:internal` mode the bottom is insulating and the run starts from the conductive steady state.
+The box is 20 × 10 × 10 m with $Ra = 10^6$. The bottom is hot, the top cold, the side walls insulating and all walls
+free-slip. With internal heating the bottom is insulating instead of hot.
 
-## Numerics
+<p align="center"><img src="doc/media/convection_slices.gif" width="600" alt="Temperature on three orthogonal slices over 1200 time steps"></p>
 
-- **Stokes solver.** An accelerated pseudo-transient solver with a dynamically updated damping β. The pressure is updated
-  with the Powell–Hestenes method (δ = 8η), and a diagonal Gershgorin preconditioner is used. The solver iterates until
-  the residuals are below εtol = 1e-8.
-- **Temperature.** First-order upwind advection (finite volumes) and explicit diffusion. The time step is the
-  minimum of the advection limit and the diffusion limit.
-- **Kernels.** All kernels are in [`src/kernels_3d.jl`](src/kernels_3d.jl) and shared by the 3D scripts. The inner
-  iteration is fused into 4 kernels: `compute_τ!`, `compute_R!`, `update_D!` and `boundary_V!`.
-- **Multi-GPU.** ImplicitGlobalGrid does the halo exchange. With `@hide_communication` the exchange of V overlaps with
-  the update of the inner points (switch: `HIDE_COMM=true|false`).
+- **Stokes solver:** accelerated pseudo-transient iterations with a dynamically adapted damping factor, a diagonal
+  (Gershgorin) preconditioner and Powell–Hestenes pressure updates, iterated to a tolerance of 10⁻⁸.
+- **Temperature:** first-order upwind advection and explicit diffusion on a staggered grid. The time step is the
+  smaller of the advective and diffusive limits.
+- **Kernels:** the inner iteration is fused into four kernels, which avoids writing and rereading several full 3D arrays.
+- **Multi-GPU:** ImplicitGlobalGrid handles the domain decomposition. With `@hide_communication` the velocity
+  halo exchange overlaps with the update of the interior (`HIDE_COMM=true|false`).
 
-## Quick start
+## Running the code
+
+Use Julia 1.12 from the repository root. A short CPU run needs no GPU:
+
+```bash
+julia --project=test/e2e -e 'using Pkg; Pkg.instantiate()'
+julia --project=test/e2e -t 2 examples/run_convection.jl
+```
+
+On one NVIDIA GPU, with four MPI processes, and on Daint with one GPU per rank:
 
 ```bash
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
-USE_GPU=true julia --project=. free_convection_3d_xpu_mpi_smooth.jl      # final solver, 1 GPU, writes out/…/*.pvd
-mpiexec -n 4 julia --project=. free_convection_3d_xpu_mpi_smooth.jl      # 4 processes (CPU unless USE_GPU=true)
-python scripts/view_pvd.py free_convection_3d_xpu_mpi_smooth              # interactive viewer of the result
+USE_GPU=true NX=96 NY=48 NZ=48 NT=300 julia --project=. examples/run_convection.jl
+mpiexec -n 4 julia --project=. examples/run_convection.jl
+USE_GPU=true NT=30 sbatch --nodes=1 --ntasks-per-node=4 scripts/slurm/sbatch_mpi_gpu.sh examples/run_convection.jl
 ```
 
-Without `USE_GPU=true` the CPU (Threads) backend is used. In PowerShell write `$env:USE_GPU="true"`. Local, viewer and
-cluster (Daint, GH200) instructions are in [`doc/setup.md`](doc/setup.md).
-
-## Repository layout
-
-| Path | Content |
-|---|---|
-| `free_convection_2d_template.jl` | step 1: 2D CPU version |
-| `free_convection_3d.jl` | step 2: 3D CPU version (plain Julia arrays) |
-| `free_convection_3d_xpu.jl` | step 3: single xPU with ParallelStencil (benchmarks, tolerance study) |
-| `free_convection_3d_xpu_mpi.jl` | step 4: first multi-xPU version (ImplicitGlobalGrid, white noise initial T) |
-| `free_convection_3d_xpu_mpi_smooth.jl` | **final solver**: smooth initial noise independent of the decomposition, communication hiding, heating modes |
-| `src/kernels_3d.jl` | shared ParallelStencil kernels, with docstrings ([rendered](doc/md/kernels_3d.md)) |
-| `scripts/` | benchmarks (`benchmark_*.jl`, `weak_scaling_mpi.jl`), plots (`plot_*.jl`), tolerance study, Slurm scripts, `view_pvd.py` |
-| `test/` | unit and end-to-end tests (see below) |
-| `results/` | raw CSV data of all measurements in the docs |
-| `doc/` | [setup](doc/setup.md), [performance](doc/performance.md), [solver tolerance](doc/tolerance.md), figures, and [rendered scripts](doc/md/) (Literate.jl) |
-| `*.mp4` | animations of the mid-plane temperature: [2D](free_convection_2d.mp4), [3D CPU](free_convection_3d.mp4), [3D xPU](free_convection_3d_xpu.mp4) |
-
-Simulation and benchmark output goes to `out/`, which is not tracked by git.
+Output is written as ParaView files under `out/`, which can also be opened with `python scripts/view_pvd.py`.
+Grid sizes are per rank. The solver expects each rank to see exactly one GPU, as on Daint. All options are
+described in `doc/setup.md`.
 
 ## Results
 
-Details are in [`doc/performance.md`](doc/performance.md) and [`doc/tolerance.md`](doc/tolerance.md).
+- On one GH200 the Stokes iteration reaches about 950 GB/s of effective memory throughput.
+  Fusing kernels made it 1.4–1.5× faster.
+- With 256³ cells per GPU on Daint, the weak-scaling efficiency on 16 GPUs is 0.96 when the halo exchange
+  overlaps with computation, and 0.82 without overlap.
+- Loosening the solver tolerance from 10⁻⁸ to 10⁻⁶ makes a run 2.4× faster for a relative temperature
+  difference of about 2 × 10⁻⁴.
 
-- **Single GPU.** T_eff saturates at about 950 GB/s on a GH200 and about 300 GB/s on an RTX 5070 Ti. Kernel fusion makes one
-  inner iteration 1.4–1.5× faster.
-- **Weak scaling.** With a local grid of 256³ per GPU, the parallel efficiency is 0.96 on 16 GPUs (4 nodes) with communication
-  hiding, and 0.82 without it.
-- **Solver tolerance.** Loosening εtol from 1e-8 to 1e-6 makes the run 2.4× faster with a relative T error of 2e-4.
-  Float32 gives no gain at 64³.
-
-![Weak scaling with and without communication hiding](doc/figures/weak_scaling_hide_comm.png)
+Details and figures are in `doc/performance.md` and `doc/tolerance.md`.
 
 ## Tests
 
-The tests run on the CPU and need no GPU. They run on every push and pull request
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+The CPU tests check the kernels against analytic solutions and fused against unfused versions, and run short
+simulations, including a check that two MPI processes reproduce a one-process run of the same global grid.
+This test found a missing temperature halo exchange between advection and diffusion, which we fixed.
+CI runs the tests on every push. The commands are listed in `doc/setup.md`. A separate GPU test
+(`test/smoke_gpu.jl`) compares a CUDA run against the same reference solution.
 
-```bash
-julia --project=test    -e 'using Pkg; Pkg.instantiate()'
-julia --project=test/e2e -e 'using Pkg; Pkg.instantiate()'
-julia --project=test -t 2 test/runtests.jl          # kernel unit tests
-julia --project=test/e2e test/smoke_single.jl        # single xPU, 16³, 3 steps
-julia --project=test/e2e test/smoke_mpi.jl           # MPI version on 1 process == single xPU
-julia --project=test/e2e test/smoke_smooth.jl        # final solver: hide_comm on/off, heating modes, T boundary conditions
-julia --project=test/e2e test/smoke_decomp.jl        # reference run on 1 process ...
-julia --project=test/e2e -e 'using MPI; run(`$(MPI.mpiexec()) -n 2 $(Base.julia_cmd()) --project=test/e2e test/smoke_decomp.jl`)'   # ... == 2 processes
-```
+The performance data were measured before the final fixes to the time step, the insulating boundaries and the
+damping update. Repeating the measurements with the current solver may give slightly different iteration counts and timings.
 
-- **Kernel tests** ([`test/runtests.jl`](test/runtests.jl), [`test/kernels_extra.jl`](test/kernels_extra.jl)):
-  - analytic solutions (linear velocity and pressure, linear and parabolic temperature, a single hot cell);
-  - fused vs. unfused reference kernels;
-  - parallel vs. sequential velocity BC, and the BC with MPI face flags;
-  - the heat source, buoyancy, upwinding in all directions, and conservation.
-- **End-to-end tests:** short runs of the scripts, including a check that 2 MPI processes reproduce a 1-process run of the
-  same global grid to 1e-8.
+## References
 
-The decomposition test found a missing T halo exchange between the advection and the diffusion step (fixed in
-commit `3907276`). Multi-process physics runs made before that commit have a small error at the process interfaces. The
-benchmark numbers are not affected, because they time only the Stokes iteration.
+- The project started from the 2D free-convection template of the [course](https://pde-on-gpu.vaw.ethz.ch/).
+- [ParallelStencil.jl](https://github.com/omlins/ParallelStencil.jl), [ImplicitGlobalGrid.jl](https://github.com/eth-cscs/ImplicitGlobalGrid.jl)
+  and [MPI.jl](https://github.com/JuliaParallel/MPI.jl).
+
+## Use of AI tools
+
+The 2D starting code is based on the course templates. Claude (Opus 5.5) wrote the Python viewer
+(`scripts/view_pvd.py`) and the benchmark scripts (`benchmark/`), helped write some of the unit tests, helped with debugging and suggested many improvements to the code. OpenAI Codex (GPT 6.3 Astra) helped write many of the unit tests, helped with debugging and reviewed the
+code in the final phase. We used AI for parts of the documentation.
 
 ## License
 

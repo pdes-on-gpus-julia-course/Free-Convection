@@ -1,6 +1,10 @@
+# Staggered-grid kernels
+
+[Project](../../README.md) · [Julia source](../../src/kernels_3d.jl) · [Run guide](../setup.md)
+
 ````julia
-# Kernels shared by free_convection_3d_xpu.jl, free_convection_3d_xpu_mpi.jl and
-# free_convection_3d_xpu_mpi_smooth.jl (and used directly by the tests in test/).
+# Kernels shared by src/solver_xpu.jl, src/solver_mpi_baseline.jl and
+# src/solver_mpi.jl (and used directly by the tests in test/).
 # Include this file AFTER `@init_parallel_stencil(...)` and `using ParallelStencil.FiniteDifferences3D`.
 
 # zero-flux BC on the tangential faces: each boundary point copies its inward neighbour. The launch range is the
@@ -28,9 +32,9 @@ end
 
     boundary_V!(Vx, Vy, Vz, bx1, bx2, by1, by2, bz1, bz2)
 
-Zero normal flux (insulating) boundary condition on the physical faces: each boundary point
-copies its inward neighbour, e.g. $V_x[1, j, k] = V_x[2, j, k]$ and
-$V_y[i, n_y, k] = V_y[i, n_y - 1, k]$. The `bx*`/`by*`/`bz*` flags mark which faces of the
+Free slip on physical faces. Tangential velocity has zero normal derivative,
+e.g. $V_y[1, j, k] = V_y[2, j, k]$ and $V_x[i, n_y, k] = V_x[i, n_y - 1, k]$.
+Normal velocities on the outer faces stay zero. The `bx*`/`by*`/`bz*` flags mark which faces of the
 global domain are physical boundaries.
 
 ````julia
@@ -147,8 +151,7 @@ $$
 F_{xr} = \max(V_x, 0) \, T_c + \min(V_x, 0) \, T_{x+1}
 $$
 
-The velocity is evaluated upwind of the face, so each flux always carries the temperature of
-the upstream cell.
+The sign of the face velocity selects the temperature of the upstream cell.
 
 ````julia
 @parallel_indices (ix, iy, iz) function compute_F!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Vx, Vy, Vz)
@@ -217,4 +220,3 @@ $$
     return
 end
 ````
-

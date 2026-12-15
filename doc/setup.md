@@ -1,44 +1,90 @@
-# Setup and running
+# Running the code
 
-Requirements: Julia 1.12 and, for GPU runs, an NVIDIA GPU. All output is written to `out/` (not tracked by git).
+Use Julia 1.12 from the repository root. The examples use Bash; in PowerShell set variables with
+`$env:USE_GPU = "true"`. We used CUDA.jl 6.5, ParallelStencil 0.17, ImplicitGlobalGrid 0.18 and MPI.jl 0.20.
 
-## 1. Local
+## Short run on a laptop
+
+The `test/e2e` environment contains MPI and the VTK writer but no CUDA or plotting packages.
 
 ```bash
-git clone https://github.com/qy-lu/Free-Convection.git
-cd Free-Convection
+julia --project=test/e2e -e 'using Pkg; Pkg.instantiate()'
+julia --project=test/e2e -t 2 examples/run_convection.jl
+```
+
+Three steps on a 40³ grid write `out/cpu_1r_bottom_40x40x40_3/convection.pvd`.
+With two MPI processes:
+
+```bash
+julia --project=test/e2e -e 'using MPI; run(`$(MPI.mpiexec()) -n 2 $(Base.julia_cmd()) --project=test/e2e -t 2 examples/run_convection.jl`)'
+```
+
+Grid sizes are per process, so two processes along x give a 78 × 40 × 40 global grid.
+
+## One GPU
+
+```bash
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
+USE_GPU=true NX=96 NY=48 NZ=48 NT=300 NOUT=10 julia --project=. examples/run_convection.jl
 ```
 
-Run all commands from the repository root. `USE_GPU=true` selects the GPU; without it the CPU (Threads) backend is used. In PowerShell write `$env:USE_GPU="true"; <command>`.
-
-| Task | Command | Output |
+| Variable | Default | Meaning |
 |---|---|---|
-| Single-GPU simulation | `USE_GPU=true julia --project=. free_convection_3d_xpu.jl` | `free_convection_3d_xpu.mp4` |
-| MPI version, one process | `USE_GPU=true julia --project=. free_convection_3d_xpu_mpi.jl` | `out/free_convection_3d_xpu_mpi/` |
-| MPI version, smooth initial noise | `USE_GPU=true julia --project=. free_convection_3d_xpu_mpi_smooth.jl` | `out/free_convection_3d_xpu_mpi_smooth/` |
-| Performance vs grid size | `USE_GPU=true MACHINE=rtx5070ti julia --project=. scripts/benchmark_scaling.jl` | `out/benchmark_scaling/scaling_<MACHINE>.csv` |
-| Plot the performance | `julia --project=. scripts/plot_scaling.jl` | `out/benchmark_scaling/scaling_*.png` |
+| `USE_GPU` | `false` | CUDA instead of CPU threads |
+| `NX`, `NY`, `NZ` | 40 | local grid size, including the overlap |
+| `NT`, `NOUT` | 3, 20 | number of time steps and output interval |
+| `HEATING` | `bottom` | `bottom`, `internal` or `mixed` |
+| `HSTAR` | 0 or 2 | dimensionless heat source (0 for bottom heating) |
+| `HIDE_COMM` | `true` | overlap the velocity exchange with the interior update (needs NX > 32, NY > 8, NZ > 8) |
+| `OUTPUT_DIR` | automatic | output folder under `out/` |
+| `PROFILE` | `false` | only time the Stokes kernels and halo exchange |
 
-`benchmark_scaling.jl` reads `SIZES` (default `32,64,96,128,192,256`) and `NT` (default 5). Multi-process MPI runs are done on the cluster.
-
-## 2. Viewer
+## Viewing the result
 
 ```bash
-pip install pyvista pyvistaqt PySide6-Essentials
-python scripts/view_pvd.py free_convection_3d_xpu_mpi_smooth
+python -m pip install pyvista pyvistaqt PySide6-Essentials
+python scripts/view_pvd.py out/cpu_1r_bottom_40x40x40_3/convection.pvd
 ```
 
-The argument can be a `.pvd` file, a folder, or a run name, which is looked up in `out/<name>/`.
+The viewer shows three movable slices or a band between two isotherms. Add
+`--step -1 --screenshot out/snapshot.png` for a non-interactive image.
 
-## 3. Cluster (daint, GH200)
+## Daint
 
-Submit every job from the repository root. `scripts/sbatch_mpi_gpu.sh` starts one MPI rank per GPU (4 GPUs per node).
+[scripts/slurm/sbatch_mpi_gpu.sh](../scripts/slurm/sbatch_mpi_gpu.sh) uses the course allocation and the Julia
+uenv with one task per GPU and CUDA-aware MPI. The solver assumes each rank sees exactly one GPU.
 
-| Task | Command |
-|---|---|
-| MPI run on 4 GPUs (1 node) | `sbatch --time=02:00:00 scripts/sbatch_mpi_gpu.sh free_convection_3d_xpu_mpi_smooth.jl` |
-| MPI run on 1 GPU | `sbatch --ntasks-per-node=1 scripts/sbatch_mpi_gpu.sh free_convection_3d_xpu_mpi_smooth.jl` |
-| MPI run on 8 GPUs (2 nodes) | `sbatch --nodes=2 scripts/sbatch_mpi_gpu.sh free_convection_3d_xpu_mpi_smooth.jl` |
-| Single-GPU performance vs grid size | `MACHINE=gh200 SIZES=32,64,96,128,192,256,384 NT=2 sbatch --ntasks-per-node=1 --time=01:00:00 scripts/sbatch_mpi_gpu.sh scripts/benchmark_scaling.jl` |
-| Weak scaling (1, 2, 4, 8, 16 GPUs) | `bash scripts/submit_weak_scaling.sh` (local size `LOCAL_N=256` by default) |
+```bash
+USE_GPU=true NT=30 NOUT=10 sbatch --nodes=2 --ntasks-per-node=4 scripts/slurm/sbatch_mpi_gpu.sh examples/run_convection.jl
+```
+
+The benchmark commands are listed in [results/README.md](../results/README.md).
+
+## Tests
+
+These are the commands CI runs. Run the two `smoke_decomp.jl` lines in this order, because the first saves the
+single-process field that the second compares against.
+
+```bash
+julia --project=test -e 'using Pkg; Pkg.instantiate()'
+julia --project=test/e2e -e 'using Pkg; Pkg.instantiate()'
+julia --project=test -t 2 test/runtests.jl
+julia --project=test/e2e -t 2 test/smoke_single.jl
+julia --project=test/e2e -t 2 test/smoke_mpi.jl
+julia --project=test/e2e -t 2 test/smoke_smooth.jl
+julia --project=test/e2e -t 2 test/smoke_decomp.jl
+julia --project=test/e2e -e 'using MPI; run(`$(MPI.mpiexec()) -n 2 $(Base.julia_cmd()) --project=test/e2e -t 2 test/smoke_decomp.jl`)'
+```
+
+On a CUDA machine, `julia --project=. test/smoke_gpu.jl` checks the GPU solver against the same reference.
+
+## Documentation
+
+The pages in `doc/md/` are generated from the source files with Literate.jl. After changing a source file run
+
+```bash
+julia --project=doc/literate -e 'using Pkg; Pkg.instantiate()'
+julia --project=doc/literate doc/literate/make.jl
+```
+
+and commit the updated pages; CI checks that they are up to date.

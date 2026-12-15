@@ -7,7 +7,7 @@ Install:
 Usage:
     python scripts/view_pvd.py                    # opens a file dialog
     python scripts/view_pvd.py path/to/out.pvd    # opens this file
-    python scripts/view_pvd.py free_convection_3d_xpu_mpi   # short form: finds out/<name>/<name>.pvd
+    python scripts/view_pvd.py cpu_1r_bottom_40x40x40_3   # find convection.pvd under out/<name>/
     python scripts/view_pvd.py out.pvd --field T  # choose the scalar field (default: T)
     python scripts/view_pvd.py out.pvd --mode band --step -1 --screenshot band.png   # one image, no window
 
@@ -478,7 +478,7 @@ def run_screenshot(path, field, mode, step, filename, scale=2):
 
 
 def resolve_path(arg):
-    """Accept a .pvd path, a folder, or a short run name such as 'free_convection_3d_xpu_mpi'.
+    """Accept a .pvd path, a folder, or a short run name such as 'cpu_1r_bottom_40x40x40_3'.
 
     Tried in this order: the path itself (a file, or a folder containing a .pvd), <arg>.pvd,
     out/<arg>/<arg>.pvd, and any .pvd in out/<arg>/. Relative paths are tried from the current

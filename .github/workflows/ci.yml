@@ -1,11 +1,13 @@
 name: CI
 
-# CPU-only tests (USE_GPU is not set, so ParallelStencil uses the Threads backend).
+# CPU tests use the Threads backend. The optional CUDA check runs locally.
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -15,6 +17,23 @@ env:
   JULIA_NUM_THREADS: 2
 
 jobs:
+  docs:
+    name: Check generated documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Render Literate pages and check tracked and missing pages
+        run: |
+          julia --project=doc/literate -e 'using Pkg; Pkg.instantiate()'
+          julia --project=doc/literate doc/literate/make.jl
+          git diff --exit-code -- doc/md
+          test -z "$(git status --porcelain -- doc/md)"
+
   unit:
     name: Kernel unit tests
     runs-on: ubuntu-latest
