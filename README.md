@@ -1,6 +1,6 @@
 # Free convection on GPUs
 
-[![CI](https://github.com/qy-lu/Free-Convection/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qy-lu/Free-Convection/actions/workflows/ci.yml)
+[![CI](https://github.com/pdes-on-gpus-julia-course/Free-Convection/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pdes-on-gpus-julia-course/Free-Convection/actions/workflows/ci.yml)
 
 Qiyu Lu and David Doebel · ETH Zürich, autumn 2026
 
@@ -15,6 +15,11 @@ This is our final project for the ETH Zürich course "Solving PDEs on GPUs". It 
 - Three heating modes, chosen with `HEATING`: `bottom` (hot bottom plate), `internal` (uniform heat source, insulated bottom) and `mixed` (both).
 - The solver grew step by step, from the 2D course template to a 3D CPU version, a single-device CPU/GPU version and the multi-GPU MPI version. All four are kept in the repository.
 - A study of how the solver tolerance affects cost and accuracy.
+
+<p align="center"><img src="doc/media/heating_modes.gif" width="900" alt="Bottom, internal and mixed heating side by side"></p>
+<p align="center"><em>The three heating modes over 1200 time steps from the same initial perturbation (96 × 48 × 48 grid, Ra = 10⁶,
+H* = 2 for internal and 15 for mixed heating). With internal heating the bottom is insulating, so the flow is
+driven by cold sheets sinking from the top.</em></p>
 
 ## Project structure
 
@@ -86,14 +91,39 @@ described in `doc/setup.md`.
 
 ## Results
 
+### Performance
+
+<p align="center">
+<img src="doc/figures/scaling_T_eff.png" width="400" alt="Effective memory throughput against grid size">
+<img src="doc/figures/weak_scaling_hide_comm.png" width="440" alt="Weak-scaling efficiency on up to 16 GPUs">
+</p>
+
 - On one GH200 the Stokes iteration reaches about 950 GB/s of effective memory throughput.
-  Fusing kernels made it 1.4–1.5× faster.
+  Fusing the inner iteration into four kernels made it 1.4–1.5× faster.
 - With 256³ cells per GPU on Daint, the weak-scaling efficiency on 16 GPUs is 0.96 when the halo exchange
   overlaps with computation, and 0.82 without overlap.
-- Loosening the solver tolerance from 10⁻⁸ to 10⁻⁶ makes a run 2.4× faster for a relative temperature
-  difference of about 2 × 10⁻⁴.
 
-Details and figures are in `doc/performance.md` and `doc/tolerance.md`.
+These numbers were measured before the final fixes to the time step, the insulating boundaries and the damping
+update, so a new measurement may give slightly different iteration counts and timings. Details: `doc/performance.md`.
+
+### Validation
+
+A 300-step bottom-heated run on a 96 × 48 × 48 grid converged every Stokes solve below 10⁻⁸, kept the diffusive
+flux through the insulating walls at zero, and ended with a Nusselt number of 15.2, still evolving.
+Details: `doc/validation.md`.
+
+### Solver tolerance
+
+On a 64³ grid over 300 steps, compared with a run at the default tolerance of 10⁻⁸:
+
+| tolerance | iterations / step | speed-up | relative temperature difference |
+|---|---|---|---|
+| 10⁻⁸ | 3984 | 1.0× | reference |
+| 10⁻⁶ | 1674 | 2.4× | 1.8 × 10⁻⁴ |
+| 10⁻⁴ | 438 | 9.5× | 1.1 × 10⁻² |
+
+Each decade of tolerance changes the temperature by about one decade, so 10⁻⁶ is a reasonable choice for
+exploratory runs. Details: `doc/tolerance.md`.
 
 ## Tests
 
@@ -102,9 +132,6 @@ simulations, including a check that two MPI processes reproduce a one-process ru
 This test found a missing temperature halo exchange between advection and diffusion, which we fixed.
 CI runs the tests on every push. The commands are listed in `doc/setup.md`. A separate GPU test
 (`test/smoke_gpu.jl`) compares a CUDA run against the same reference solution.
-
-The performance data were measured before the final fixes to the time step, the insulating boundaries and the
-damping update. Repeating the measurements with the current solver may give slightly different iteration counts and timings.
 
 ## References
 
@@ -116,7 +143,7 @@ damping update. Repeating the measurements with the current solver may give slig
 
 The 2D starting code is based on the course templates. Claude (Opus 5.5) wrote the Python viewer
 (`scripts/view_pvd.py`) and the benchmark scripts (`benchmark/`), helped write some of the unit tests, helped with debugging and suggested many improvements to the code. OpenAI Codex (GPT 6.3 Astra) helped write many of the unit tests, helped with debugging and reviewed the
-code in the final phase. We used AI for parts of the documentation.
+code in the final phase. We used AI for parts of the documentation, the plotting scripts and the CI setup, and as a tutor for Julia and Daint questions.
 
 ## License
 
