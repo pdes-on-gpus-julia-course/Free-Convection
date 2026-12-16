@@ -1,6 +1,7 @@
 # Free convection on GPUs
 
 [![CI](https://github.com/pdes-on-gpus-julia-course/Free-Convection/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pdes-on-gpus-julia-course/Free-Convection/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://pdes-on-gpus-julia-course.github.io/Free-Convection/dev/)
 
 Qiyu Lu and David Doebel · ETH Zürich, autumn 2026
 
@@ -32,6 +33,7 @@ driven by cold sheets sinking from the top.</em></p>
 | `results/` | Raw CSV data behind all figures, and the final temperature fields of the 300-step validation run and a 1200-step run. |
 | `test/` | Kernel unit tests against analytic solutions and end-to-end runs, including the 1-rank vs. 2-rank comparison. |
 | `doc/` | Reports and annotated source code (see below). |
+| `docs/` | Builds the [documentation website](https://pdes-on-gpus-julia-course.github.io/Free-Convection/dev/) from this README, `doc/` and `doc/md/`. |
 
 The documentation is split into a few short reports:
 

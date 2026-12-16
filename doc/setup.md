@@ -88,3 +88,11 @@ julia --project=doc/literate doc/literate/make.jl
 ```
 
 and commit the updated pages; CI checks that they are up to date.
+
+The website is built from README.md, `doc/` and `doc/md/` with Documenter.jl and deployed by
+`.github/workflows/docs.yml` on every push to main. To build it locally (deployment is skipped):
+
+```bash
+julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+julia --project=docs docs/make.jl
+```
