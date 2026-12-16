@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Multi-GPU solver · Free convection on GPUs</title><meta name="title" content="Multi-GPU solver · Free convection on GPUs"/><meta property="og:title" content="Multi-GPU solver · Free convection on GPUs"/><meta property="twitter:title" content="Multi-GPU solver · Free convection on GPUs"/><meta name="description" content="Documentation for Free convection on GPUs."/><meta property="og:description" content="Documentation for Free convection on GPUs."/><meta property="twitter:description" content="Documentation for Free convection on GPUs."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Free convection on GPUs</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../model/">Model</a></li><li><a class="tocitem" href="../../validation/">Validation</a></li><li><a class="tocitem" href="../../performance/">Performance</a></li><li><a class="tocitem" href="../../tolerance/">Solver tolerance</a></li><li><a class="tocitem" href="../../setup/">Running the code</a></li><li><a class="tocitem" href="../../results/">Data</a></li><li><span class="tocitem">Source code</span><ul><li><a class="tocitem" href="../run_convection/">Run the 3D model</a></li><li><a class="tocitem" href="../validation/">Sample a convection run</a></li><li class="is-active"><a class="tocitem" href>Multi-GPU solver</a><ul class="internal"><li class="toplevel"><a class="tocitem" href="#Keywords"><span>Keywords</span></a></li><li class="toplevel"><a class="tocitem" href="#Returns"><span>Returns</span></a></li></ul></li><li><a class="tocitem" href="../kernels_3d/">Staggered-grid kernels</a></li><li><a class="tocitem" href="../numerics/">Time step and damping</a></li><li><a class="tocitem" href="../solver_xpu/">Single-device solver</a></li><li><a class="tocitem" href="../solver_mpi_baseline/">MPI baseline</a></li><li><a class="tocitem" href="../free_convection_2d/">2D convection</a></li><li><a class="tocitem" href="../free_convection_3d_cpu/">3D convection on the CPU</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Source code</a></li><li class="is-active"><a href>Multi-GPU solver</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Multi-GPU solver</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/pdes-on-gpus-julia-course/Free-Convection" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Multi-GPU-convection-with-communication-hiding"><a class="docs-heading-anchor" href="#Multi-GPU-convection-with-communication-hiding">Multi-GPU convection with communication hiding</a><a id="Multi-GPU-convection-with-communication-hiding-1"></a><a class="docs-heading-anchor-permalink" href="#Multi-GPU-convection-with-communication-hiding" title="Permalink"></a></h1><p><a href="../../">Project</a> · <a href="https://github.com/pdes-on-gpus-julia-course/Free-Convection/blob/main/src/solver_mpi.jl">Julia source</a> · <a href="../../setup/">Run guide</a></p><pre><code class="language-julia hljs"># Multi-xPU (MPI) version of src/solver_xpu.jl, using ImplicitGlobalGrid,
+# with a smooth random initial temperature perturbation (instead of independent noise per cell).
+# nx, ny, nz are the LOCAL grid sizes per process (including the 2-cell overlap with each neighbour);
+# the global grid is nx_g() × ny_g() × nz_g() with nx_g = dims[1]*(nx-2) + 2, etc.
+#
+# Run from the repository root:
+#   locally (1 process):  USE_GPU=true julia --project=. examples/run_convection.jl
+#   on daint (4 GPUs):    sbatch scripts/slurm/sbatch_mpi_gpu.sh examples/run_convection.jl
+# plotting: USE_VISU=false in the environment skips loading CairoMakie (used on CI); do_visu must then be false
+const USE_VISU = parse(Bool, get(ENV, &quot;USE_VISU&quot;, &quot;true&quot;))
+@static if USE_VISU
+    using CairoMakie
+end
+using Printf
+using LinearAlgebra
+
+using WriteVTK
+# backend: USE_GPU=true in the environment selects CUDA, otherwise Threads (CPU)
+const USE_GPU = parse(Bool, get(ENV, &quot;USE_GPU&quot;, &quot;false&quot;))
+# HIDE_COMM=false switches off @hide_communication (for comparison); PROFILE=true only runs a short
+# benchmark with the timed iterations between CUDA.Profile.start/stop (for nsys --capture-range=cudaProfilerApi)
+const HIDE_COMM = parse(Bool, get(ENV, &quot;HIDE_COMM&quot;, &quot;true&quot;))
+const PROFILE   = parse(Bool, get(ENV, &quot;PROFILE&quot;, &quot;false&quot;))
+@static if USE_GPU
+    using CUDA
+end
+
+using ParallelStencil
+using ParallelStencil.FiniteDifferences3D
+@static if USE_GPU
+    @init_parallel_stencil(CUDA, Float64, 3, inbounds=true)
+else
+    @init_parallel_stencil(Threads, Float64, 3, inbounds=false)
+end
+using ImplicitGlobalGrid
+import MPI
+
+using Random
+
+# kernels shared by the three xPU drivers (boundary_V!, compute_τ!, compute_R!, update_D!, compute_F!, advection/diffusion),
+# with their docstrings; this script uses the MPI version of boundary_V! (physical faces only) and
+# diffusion_step! with the internal heating source H_ρCp
+include(joinpath(@__DIR__, &quot;numerics.jl&quot;))
+include(joinpath(@__DIR__, &quot;kernels_3d.jl&quot;))
+
+# One full pseudo-transient iteration (all kernels of the inner loop):
+# stresses -&gt; residual -&gt; search vector + velocity update (with hidden halo exchange) -&gt; physical boundary condition.
+# R, θ̇ and P are those of the velocity before this iteration&#39;s update.
+function compute!(β, Vx, Vy, Vz,
+                   Dx, Dy, Dz,
+                   Rx, Ry, Rz,
+                   τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
+                   P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz,
+                   b_width, phys, hide_comm
+                   )
+    # strain rates + stresses
+    @parallel compute_τ!(P, τxx, τyy, τzz, τxy, τxz, τyz, P0, θ̇, Vx, Vy, Vz, η, δ, _dx, _dy, _dz)
+    # compute residual
+    @parallel compute_R!(Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, P, T, ρgα, _dx, _dy, _dz)
+    # update search vector and solution; the halo exchange runs behind the interior update
+    α = 0.99 * (1 + β)
+    if hide_comm
+        @hide_communication b_width begin
+            @parallel update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
+            update_halo!(Vx, Vy, Vz)
+        end
+    else
+        @parallel update_D!(Dx, Dy, Dz, Vx, Vy, Vz, Rx, Ry, Rz, Qx, Qy, Qz, β, α)
+        update_halo!(Vx, Vy, Vz)
+    end
+    # boundary conditions, only on the physical faces (the MPI faces were just filled by the halo exchange)
+    @parallel boundary_V!(Vx, Vy, Vz, phys...)
+    return
+end
+
+# temperature BC, applied only on the faces that are physical boundaries of the global domain.
+# insulated_bottom: zero heat flux from below (copy the inward neighbour) instead of the fixed +ΔT/2.</code></pre><pre><code class="nohighlight hljs">boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)</code></pre><p>Temperature boundary conditions on the physical faces of the global domain: fixed temperatures <span>$T = +\Delta T / 2$</span> (bottom, unless <code>insulated_bottom</code>) and <span>$T = -\Delta T / 2$</span> (top), zero flux (copy the inward neighbour) on the four side walls and, for <code>insulated_bottom</code>, on the bottom as well.</p><pre><code class="language-julia hljs">@views function boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
+    if coords[2] == 0
+        if insulated_bottom @. T[:, 1, :] = T[:, 2, :]   # zero heat flux from below
+        else                @. T[:, 1, :] = ΔT / 2       end
+    end
+    if coords[2] == dims[2] - 1 @. T[:, end, :] = -ΔT / 2         end
+    if coords[1] == 0           @. T[1, :, :]   = T[2, :, :]      end
+    if coords[1] == dims[1] - 1 @. T[end, :, :] = T[end-1, :, :]  end
+    if coords[3] == 0           @. T[:, :, 1]   = T[:, :, 2]      end
+    if coords[3] == dims[3] - 1 @. T[:, :, end] = T[:, :, end-1]  end
+    return
+end
+
+# Inspect actual face fluxes before the diffusion step, excluding MPI interfaces.
+@views function insulated_flux(qx, qy, qz, phys, insulated_bottom)
+    flux = 0.0
+    phys[1] &amp;&amp; (flux = max(flux, maximum(abs, qx[1, :, :])))
+    phys[2] &amp;&amp; (flux = max(flux, maximum(abs, qx[end, :, :])))
+    phys[3] &amp;&amp; insulated_bottom &amp;&amp; (flux = max(flux, maximum(abs, qy[:, 1, :])))
+    phys[5] &amp;&amp; (flux = max(flux, maximum(abs, qz[:, :, 1])))
+    phys[6] &amp;&amp; (flux = max(flux, maximum(abs, qz[:, :, end])))
+    return flux
+end</code></pre><pre><code class="nohighlight hljs">free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
+do_visu=true, output_convergence=false, niter_debug=10, save_to=&quot;&quot;, do_benchmark=false,
+nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
+hide_comm=HIDE_COMM, profile=PROFILE, heating=:bottom, Hstar=0.0,
+check_flux=false, on_stokes=nothing, output_dir=joinpath(&quot;out&quot;, &quot;convection&quot;))</code></pre><p>Solve 3D free convection (Boussinesq equations) on an optionally multi-GPU grid using ImplicitGlobalGrid: a pseudo-transient Stokes solver for an isoviscous fluid with infinite Prandtl number in a rectangular three dimensional box <span>$[-l_x/2,\, l_x/2] \times [-l_y/2,\, l_y/2] \times [-l_z/2,\, l_z/2]$</span>. The boundary conditions are a hot bottom plate with temperature <span>$+\Delta T / 2$</span> and a cold top plate <span>$-\Delta T /2$</span>. The sides are insulating. The <code>:internal</code> branch starts with a perturbation of the continuous conductive profile. To derive the profile, use the heat equation</p><p class="math-container">\[\frac{\partial T}{\partial t} = \lambda_{\rho C_p} \nabla^2 T + H_{\rho C_p}\]</p><p>assuming the temperature has reached a steady state, <span>$\partial T / \partial t = 0$</span>, and dropping the <span>$x$</span>- and <span>$z$</span>-derivatives, since the bottom is insulating and the internal heating is uniform, so <span>$T$</span> depends only on the height <span>$y&#39;$</span> above the bottom plate:</p><p class="math-container">\[\lambda_{\rho C_p} \frac{d^2 T}{d y&#39;^2} = -H_{\rho C_p}\]</p><p>Integrating twice and applying the boundary conditions <span>$\partial T / \partial y&#39; = 0$</span> at <span>$y&#39; = 0$</span> (insulating bottom) and <span>$T = -\Delta T / 2$</span> at <span>$y&#39; = l_y$</span> (cold top) gives the conductive state</p><p class="math-container">\[T_{\mathrm{cond}}(y&#39;) = -\frac{\Delta T}{2} + \frac{H_{\rho C_p}}{2 \lambda_{\rho C_p}} \left( l_y^2 - y&#39;^2 \right),
+\qquad y&#39; = y + l_y / 2 \in [0, l_y]\]</p><h1 id="Keywords"><a class="docs-heading-anchor" href="#Keywords">Keywords</a><a id="Keywords-1"></a><a class="docs-heading-anchor-permalink" href="#Keywords" title="Permalink"></a></h1><ul><li><p><code>nx::Int = 50</code> local grid size in <span>$x$</span> direction per process including the two cells that overlap with the neighbor process</p></li><li><p><code>nt::Int = 1000</code> number of physical time steps in each of which one Stokes solve and one temperature update happens</p></li><li><p><code>do_visu::Bool = true</code> record an animation of the temperature distribution along the mid-<span>$x$</span> plane and store it as an mp4 video (only process 0 does this)</p></li><li><p><code>output_convergence::Bool = false</code> print the number of inner iterations per pressure correction</p></li><li><p><code>niter_debug::Int = 10</code> print the solver progress every <code>niter_debug</code> time steps  (only process 0 prints)</p></li><li><p><code>save_to::String = &quot;&quot;</code> set to <code>&quot;pvd&quot;</code> for a VTK series every <code>nout</code> steps and at the final step.</p></li><li><p><code>output_dir</code> directory for snapshots and animation (default <code>out/convection/</code>).</p></li><li><p><code>do_benchmark::Bool = false</code> time a synchronised batch of <code>compute!</code> calls across all ranks</p></li><li><p><code>nbench::Int = 100</code> minimum number of iterations in the benchmark</p></li><li><p><code>finalize_MPI::Bool = true</code> can be passed to <code>finalize_global_grid</code> as false, so that MPI can be reused. For instance in the case of several calls to free<em>convection</em>3d in sequence (e.g. a sweep)</p></li><li><p><code>noise_amp::Float64 = 0.5</code> amplitude of the initial temperature perturbation normalized by <span>$\Delta T$</span></p></li><li><p><code>noise_length::Float64 = 2</code> shortest wavelength in m of the smooth noise</p></li><li><p><code>hide_comm::Bool = HIDE_COMM</code> enables the communication hiding branch using ImplicitGlobalGrid</p></li><li><p><code>profile::Bool = PROFILE</code> enable CUDA profiling</p></li><li><p><code>heating::Symbol = :bottom</code> uses the bottom plate alone and sets <code>Hstar</code> to 0. Choose <code>:internal</code> for uniform heating with an insulating bottom or <code>:mixed</code> to use both heat sources.</p></li><li><p><code>Hstar = 0.0</code> dimensionless internal heating rate. It appears in the heat equation for internal heating:  <span>$H_{\rho C_p} = H^* \, \lambda_{\rho C_p} \, \Delta T / l_y^2$</span></p></li><li><p><code>check_flux</code> measures the largest absolute conductive flux on insulated faces before diffusion.</p></li><li><p><code>on_stokes(step, t, T, Vx, Vy, Vz, residual, divergence)</code> observes each local state before the temperature update, with the number of completed updates starting at zero.</p></li></ul><h1 id="Returns"><a class="docs-heading-anchor" href="#Returns">Returns</a><a id="Returns-1"></a><a class="docs-heading-anchor-permalink" href="#Returns" title="Permalink"></a></h1><p>Benchmark runs return timing, effective throughput, bytes per iteration and the process layout. Simulation runs include the local <code>T</code> with overlap, physical <code>time</code>, timing, layout and the last checked momentum <code>residual</code> and <code>divergence</code> (infinity norms). Inspect <code>converged</code> and <code>failed_steps</code> across the run. The optional <code>wall_flux</code> is global over all steps.</p><pre><code class="language-julia hljs">@views function free_convection_3d(; nx=50, ny=30, nz=20, nt=1000,
+    do_visu=true, output_convergence=false, niter_debug=10, save_to=&quot;&quot;, do_benchmark=false,
+    nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
+    hide_comm=HIDE_COMM, profile=PROFILE, heating=:bottom, Hstar=0.0,
+    check_flux=false, on_stokes=nothing, output_dir=joinpath(&quot;out&quot;, &quot;convection&quot;))
+    # noise_amp: amplitude of the perturbation (in units of ΔT); noise_length: shortest wavelength of the smooth noise [m]
+    # nout: write the .pvd/.vti output every nout physical time steps (and at the last step)
+    # MPI / global grid (MPI is initialised only once, so the function can be called repeatedly)
+    # select_device=false: on daint every rank sees exactly one GPU (srun --gpus-per-task=1)
+    # check the arguments before the global grid is set up (an error after init_global_grid would leave it initialised)
+    heating in (:bottom, :internal, :mixed) ||
+        throw(ArgumentError(&quot;heating must be :bottom, :internal or :mixed, got :$heating&quot;))
+    save_to in (&quot;&quot;, &quot;pvd&quot;) || throw(ArgumentError(&quot;Expected pvd or an empty output format&quot;))
+    nt &gt; 0 &amp;&amp; nout &gt; 0 || throw(ArgumentError(&quot;nt and nout must be positive&quot;))
+    min(nx, ny, nz) &gt;= 3 || throw(ArgumentError(&quot;Each axis needs at least three cells&quot;))
+    do_visu &amp;&amp; !USE_VISU &amp;&amp; throw(ArgumentError(&quot;Set USE_VISU=true to render a movie&quot;))
+    hide_comm &amp;&amp; (nx &lt;= 32 || ny &lt;= 8 || nz &lt;= 8) &amp;&amp;
+        throw(ArgumentError(&quot;Communication hiding requires nx &gt; 32, ny &gt; 8 and nz &gt; 8&quot;))
+    me, dims, nprocs, coords, comm = init_global_grid(nx, ny, nz; init_MPI=!MPI.Initialized(), select_device=false, quiet=true)
+    # hidden communication: width of the boundary slab that is computed before the halo exchange starts
+    # (wider in x, the fastest-varying memory dimension); phys flags mark the physical faces of the global domain
+    b_width = (16, 4, 4)
+    phys = (coords[1] == 0, coords[1] == dims[1] - 1,
+            coords[2] == 0, coords[2] == dims[2] - 1,
+            coords[3] == 0, coords[3] == dims[3] - 1)
+    max_g(A) = MPI.Allreduce(maximum(abs, A), MPI.MAX, comm)
+    sum_g(x) = MPI.Allreduce(x, MPI.SUM, comm)
+    # physics
+    lx = 20.0                     # m
+    ly = 10.0                     # m
+    lz = 10.0                     # m
+    Ra = 1e6                      # Ra = ρgα * ΔT * ly^3  / λ_ρCp / η
+    ρgα = 1.0                      # hydrostatic gradient
+    ΔT = 1.0                      # temperature anomaly
+    η = 1.0                      # fluid viscosity
+    λ_ρCp = ρgα * ΔT * ly^3 / Ra / η # thermal diffusivity
+    # heating mode: :bottom (fixed hot bottom, no source), :internal (insulating bottom, volumetric source),
+    # :mixed (fixed hot bottom + volumetric source). :bottom forces Hstar = 0.
+    insulated_bottom = heating == :internal
+    heating == :bottom &amp;&amp; (Hstar = 0.0)
+    H_ρCp = Hstar * λ_ρCp * ΔT / ly^2
+    # numerics (iteration counts scale with the GLOBAL resolution)
+    nvis = 5
+    εtol = 1e-8
+    nph = 80  # coarse grids may need more than 20 pressure corrections
+    niter = 20nx_g()
+    nchck = 1nx_g()
+    ndrel = 10
+    β = 0.8
+    # preprocessing
+    dx = lx / nx_g()
+    dy = ly / ny_g()
+    dz = lz / nz_g()
+    _dx, _dy, _dz = 1.0 / dx, 1.0 / dy ,  1.0 / dz
+    # Powell-Hestenes parameter
+    δ = 8η # currently best convergence time after several tests
+    # preconditioner: 2 / Gershgorin row sum of the Stokes operator
+    Qx = inv(4η*_dx^2 + 2η*_dy^2 + 2η*_dz^2 + 2δ*_dx^2 + 2(η + δ)*_dx*_dy + 2(η + δ)*_dx*_dz)
+    Qy = inv(2η*_dx^2 + 4η*_dy^2 + 2η*_dz^2 + 2δ*_dy^2 + 2(η + δ)*_dx*_dy + 2(η + δ)*_dy*_dz)
+    Qz = inv(2η*_dx^2 + 2η*_dy^2 + 4η*_dz^2 + 2δ*_dz^2 + 2(η + δ)*_dx*_dz + 2(η + δ)*_dy*_dz)
+    # initialisation
+    P = @zeros(nx, ny, nz)     # pressure
+    P0 = @zeros(nx, ny, nz)     # pressure history
+    Vx = @zeros(nx+1, ny, nz)   # x-velocity
+    Vy = @zeros(nx, ny+1, nz)   # y-velocity
+    Vz = @zeros(nx, ny, nz+1)   # z-velocity
+    Dx = @zeros(nx-1, ny-2, nz-2) # x-direction search vector
+    Dy = @zeros(nx-2, ny-1, nz-2) # y-direction search vector
+    Dz = @zeros(nx-2, ny-2, nz-1) # z-direction search vector
+    Rx = @zeros(nx-1, ny-2, nz-2) # x-momentum residual
+    Ry = @zeros(nx-2, ny-1, nz-2) # y-momentum residual
+    Rz = @zeros(nx-2, ny-2, nz-1) # z-momentum residual
+    Zx = @zeros(nx-1, ny-2, nz-2) # preconditioned residual x
+    Zy = @zeros(nx-2, ny-1, nz-2) # preconditioned residual y
+    Zz = @zeros(nx-2, ny-2, nz-1) # preconditioned residual z
+    Zx0 = @zeros(nx-1, ny-2, nz-2) # preconditioned residual history x
+    Zy0 = @zeros(nx-2, ny-1, nz-2) # preconditioned residual history y
+    Zz0 = @zeros(nx-2, ny-2, nz-1) # preconditioned residual history z
+    # strain rates (only the divergence is stored, the rest is fused into compute_τ!)
+    θ̇ = @zeros(nx, ny, nz)     # velocity divergence
+    # deviatoric stresses
+    τxx = @zeros(nx, ny-2, nz-2)
+    τyy = @zeros(nx-2, ny, nz-2)
+    τzz = @zeros(nx-2, ny-2, nz)
+    τxy = @zeros(nx-1, ny-1, nz-2)
+    τxz = @zeros(nx-1, ny-2, nz-1)
+    τyz = @zeros(nx-2, ny-1, nz-1)
+    # temperature: initial perturbation
+    # smooth noise: a sum of n_modes random plane waves cos(k·x + φ) with wavelengths between
+    # noise_length and ly. It is a function of the global coordinates only, so it does not depend on
+    # the number of processes or on the grid resolution.
+    Random.seed!(1234)
+    n_modes = 64
+    kmin, kmax = 2π / ly, 2π / noise_length
+    xc_l = Data.Array(reshape([x_g(ix, dx, P) + dx/2 - lx/2 for ix in 1:nx], nx, 1, 1))
+    yc_l = Data.Array(reshape([y_g(iy, dy, P) + dy/2 - ly/2 for iy in 1:ny], 1, ny, 1))
+    zc_l = Data.Array(reshape([z_g(iz, dz, P) + dz/2 - lz/2 for iz in 1:nz], 1, 1, nz))
+    T = @zeros(nx, ny, nz)
+    for _ in 1:n_modes
+        dir = normalize(randn(3))
+        k   = kmin + (kmax - kmin) * rand()
+        φ   = 2π * rand()
+        kx, ky, kz = k .* dir
+        T .+= cos.(kx .* xc_l .+ ky .* yc_l .+ kz .* zc_l .+ φ)
+    end
+    # standard deviation noise_amp/3, clipped to ±noise_amp (so T stays within the BC range ±ΔT/2
+    # for noise_amp ≤ 0.5); the clipping is pointwise, so it does not depend on the decomposition
+    T .*= noise_amp * ΔT / 3 / sqrt(n_modes / 2)
+    T .= clamp.(T, -noise_amp * ΔT, noise_amp * ΔT)
+    # internal heating: perturb the continuous conductive profile (parabola, hottest at the
+    # insulated bottom, T = -ΔT/2 at the cold top) so the run does not first have to heat up over a
+    # diffusion time. Added after the clamp, which then bounds only the noise perturbation.
+    if heating == :internal
+        yc_b = yc_l .+ ly/2                                   # distance from the bottom
+        T .+= -ΔT/2 .+ H_ρCp / (2λ_ρCp) .* (ly^2 .- yc_b.^2)
+    end
+    boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
+    # heat diffusion flux
+    qTx = @zeros(nx-1, ny-2, nz-2)
+    qTy = @zeros(nx-2, ny-1, nz-2)
+    qTz = @zeros(nx-2, ny-2, nz-1)
+    # upwind advection fluxes
+    Fxr = @zeros(nx-2, ny-2, nz-2)
+    Fxl = @zeros(nx-2, ny-2, nz-2)
+    Fyr = @zeros(nx-2, ny-2, nz-2)
+    Fyl = @zeros(nx-2, ny-2, nz-2)
+    Fzr = @zeros(nx-2, ny-2, nz-2)
+    Fzl = @zeros(nx-2, ny-2, nz-2)
+    # effective main memory traffic per iteration and process [GB], course convention:
+    # unknown fields (read + write) count 2x: Vx, Vy, Vz, Dx, Dy, Dz; known fields (read only) count 1x: P0, T
+    A_eff = sizeof(Float64) / 1e9 * (2 * (length(Vx)+length(Vy)+length(Vz)+length(Dx)+length(Dy)+length(Dz))
+        + 1 * (length(P0)+length(T)))
+    # benchmark one compute! iteration (incl. halo exchange). BenchmarkTools cannot be used with MPI, since
+    # every process would choose its own number of samples and the halo exchanges would not match up.
+    if do_benchmark
+        β = 0.8
+        # run n iterations and return the elapsed wall time (all processes start and stop together)
+        function time_iterations(n)
+            @static if USE_GPU CUDA.synchronize() end
+            MPI.Barrier(comm)
+            t_b = Base.time()
+            for _ in 1:n
+                compute!(β, Vx, Vy, Vz, Dx, Dy, Dz, Rx, Ry, Rz, τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
+                         P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz, b_width, phys, hide_comm)
+            end
+            @static if USE_GPU CUDA.synchronize() end
+            MPI.Barrier(comm)
+            return Base.time() - t_b
+        end
+        # short runs are too slow (GPU clocks ramp up), so warm up for ~0.5 s and time for ~1 s
+        # (at least nbench iterations); the counts are agreed on by all processes
+        t_10 = time_iterations(10)
+        n_w  = MPI.Allreduce(ceil(Int, 0.5 / (t_10 / 10)), MPI.MAX, comm)
+        time_iterations(n_w)
+        n_b  = MPI.Allreduce(max(nbench, ceil(Int, 1.0 / (t_10 / 10))), MPI.MAX, comm)
+        # with profile=true, nsys records only these timed iterations (no compilation, no warm-up)
+        @static if USE_GPU if profile CUDA.Profile.start() end end
+        t_it = time_iterations(n_b) / n_b
+        @static if USE_GPU if profile CUDA.Profile.stop() end end
+        T_eff = A_eff / t_it
+        if me == 0
+            @printf(&quot;Benchmark (%d procs, dims = %s, local %d×%d×%d, global %d×%d×%d, hide_comm = %s): t_it = %1.3e s, T_eff = %1.2f GB/s per process\n&quot;,
+                    nprocs, string(dims), nx, ny, nz, nx_g(), ny_g(), nz_g(), hide_comm, t_it, T_eff)
+        end
+        finalize_global_grid(; finalize_MPI=finalize_MPI)
+        return (t_it = t_it, T_eff = T_eff, A_eff = A_eff, nprocs = nprocs, dims = dims)
+    end
+    # global field for output (inner points of every process), gathered on process 0
+    need_global = do_visu || save_to == &quot;pvd&quot;
+    if need_global
+        nx_v, ny_v, nz_v = (nx-2)*dims[1], (ny-2)*dims[2], (nz-2)*dims[3]
+        T_inn = zeros(nx-2, ny-2, nz-2)                       # inner points of this process
+        T_v   = me == 0 ? zeros(nx_v, ny_v, nz_v) : nothing  # global field (inner points), on process 0 only
+        # cell-centre coordinates of the gathered global field
+        xi_g = LinRange(-lx/2 + 3dx/2, lx/2 - 3dx/2, nx_v)
+        yi_g = LinRange(-ly/2 + 3dy/2, ly/2 - 3dy/2, ny_v)
+        zi_g = LinRange(-lz/2 + 3dz/2, lz/2 - 3dz/2, nz_v)
+    end
+    gather_T!() = (T_inn .= Array(T)[2:end-1, 2:end-1, 2:end-1]; gather!(T_inn, T_v))
+    # make figure
+    if do_visu
+        gather_T!()
+        if me == 0
+            fig = Figure()
+            ax = Axis(fig[1, 1]; aspect=DataAspect())
+            plt = heatmap!(ax, yi_g, zi_g, T_v[nx_v÷2, :, :]; colorrange=(-ΔT/2, ΔT/2), colormap=Reverse(:roma))
+            # make animation
+            anim = VideoStream(fig)
+        end
+    end
+    # Save
+    if save_to == &quot;pvd&quot; &amp;&amp; me == 0
+        mkpath(output_dir)
+        pvd = paraview_collection(joinpath(output_dir, &quot;convection&quot;))
+    end
+
+    t = 0.0
+    residual = divergence = Inf
+    failed_steps = 0
+    wall_flux = check_flux ? 0.0 : nothing
+    niter_tot = 0   # total number of pseudo-transient iterations over the whole run
+    # total wall time of the physical time loop
+    MPI.Barrier(comm)
+    t_tic = Base.time()
+    # time loop
+    for it in 1:nt
+        if it%niter_debug==0 &amp;&amp; (me == 0) @printf(&quot;it = %d\n&quot;, it) end
+        for iph in 1:nph
+            @. P0 = P
+            # iteration loop
+            for iter in 1:niter
+                compute!(β, Vx, Vy, Vz, Dx, Dy, Dz, Rx, Ry, Rz,
+                         τxx, τyy, τzz, τxy, τxz, τyz, θ̇,
+                         P0, P, T, Qx, Qy, Qz, ρgα, η, δ, _dx, _dy, _dz, b_width, phys, hide_comm)
+                niter_tot += 1
+                # check convergence
+                if iter % nchck == 0
+                    residual = max(max_g(Rx), max_g(Ry), max_g(Rz))
+                    isfinite(residual) || error(&quot;Non-finite momentum residual at step $it&quot;)
+                    if residual &lt; εtol
+                        if output_convergence &amp;&amp; (me == 0) @printf(&quot;  converged in %.1f × N iterations\n&quot;, iter / nx_g()) end
+                        break
+                    end
+                end
+
+                if iter % ndrel == 0
+                    @. Zx0 = Zx
+                    @. Zy0 = Zy
+                    @. Zz0 = Zz
+                end
+                # preconditioned residual (only needed for the β update, i.e. now and one iteration before)
+                if iter % ndrel == 0 || (iter + 1) % ndrel == 0
+                    @parallel precondition!(Zx, Zy, Zz, Rx, Ry, Rz, Qx, Qy, Qz)
+                end
+                # update β (global dot products; the overlap points are counted on both processes)
+                if iter % ndrel == 0
+                    @. Zx0 = Zx - Zx0
+                    @. Zy0 = Zy - Zy0
+                    @. Zz0 = Zz - Zz0
+                    numerator = sum_g(dot(Dx, Zx0) + dot(Dy, Zy0) + dot(Dz, Zz0))
+                    denominator = sum_g(dot(Dx, Dx) + dot(Dy, Dy) + dot(Dz, Dz))
+                    β = damping(β, numerator, denominator)
+                end
+            end
+            # check PH convergence
+            divergence = max_g(θ̇)
+            isfinite(divergence) || error(&quot;Non-finite divergence at step $it&quot;)
+            if max(residual, divergence) &lt; εtol
+                if it%niter_debug==0 &amp;&amp; (me == 0) @printf(&quot; converged in %d PH iterations\n&quot;, iph) end
+                break
+            end
+        end
+        if max(residual, divergence) &gt;= εtol
+            failed_steps += 1
+            if me == 0 &amp;&amp; failed_steps == 1
+                @warn &quot;Stokes iteration limit reached&quot; it residual divergence εtol
+            end
+        end
+        # Velocity and temperature correspond to the same physical time here.
+        if on_stokes !== nothing
+            on_stokes(it - 1, t, T, Vx, Vy, Vz, residual, divergence)
+        end
+        Δta = advection_dt(max_g(Vx) / dx, max_g(Vy) / dy, max_g(Vz) / dz)
+        Δtd = min(dx, dy, dz)^2 / λ_ρCp / 6.1
+        Δt = min(Δta, Δtd)
+        t+=Δt
+        # advection step
+        @parallel (1:nx-2, 1:ny-2, 1:nz-2) compute_F!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Vx, Vy, Vz)
+        @parallel advection_step!(Fxr, Fxl, Fyr, Fyl, Fzr, Fzl, T, Δt, _dx, _dy, _dz)
+        # the diffusion step reads the halo cells, so they must hold the advected T as well
+        update_halo!(T)
+        # Refresh insulating faces from the advected interior before taking gradients.
+        boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
+        # heat diffusion flux
+        @parallel compute_qT!(qTx, qTy, qTz, T, λ_ρCp, _dx, _dy, _dz)
+        if check_flux
+            local_flux = insulated_flux(qTx, qTy, qTz, phys, insulated_bottom)
+            wall_flux = max(wall_flux, MPI.Allreduce(local_flux, MPI.MAX, comm))
+        end
+        # diffusion step
+        @parallel diffusion_step!(T, qTx, qTy, qTz, Δt, H_ρCp, _dx, _dy, _dz)
+        # boundary conditions and halo exchange
+        boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
+        update_halo!(T)
+        # update figures
+        if do_visu &amp;&amp; (it % nvis == 0 || it == nt)
+            gather_T!()
+            if me == 0
+                plt[3] = T_v[nx_v÷2, :, :]
+                recordframe!(anim)
+            end
+        end
+
+        # Save result (every nout time steps and at the last one)
+        if save_to == &quot;pvd&quot; &amp;&amp; (it % nout == 0 || it == nt)
+            gather_T!()
+            if me == 0
+                vtk_grid(joinpath(output_dir, &quot;T_$(lpad(it,4,&#39;0&#39;))&quot;), xi_g, yi_g, zi_g) do vtk
+                    vtk[&quot;T&quot;] = T_v
+                    pvd[t] = vtk
+                end
+            end
+        end
+
+    end
+    @static if USE_GPU CUDA.synchronize() end
+    MPI.Barrier(comm)
+    t_toc = Base.time() - t_tic
+    # wall-clock T_eff: includes everything in the time loop (reductions, halo exchange, β updates, T update, I/O)
+    T_eff_wall = A_eff * niter_tot / t_toc
+    if (me == 0)
+        @printf(&quot;Total time = %1.3f s (nt = %d, %d procs, dims = %s, local %d×%d×%d, global %d×%d×%d)\n&quot;,
+                t_toc, nt, nprocs, string(dims), nx, ny, nz, nx_g(), ny_g(), nz_g())
+        @printf(&quot;Iterations = %d (%.1f per time step), wall time per iteration = %1.3e s, T_eff (wall) = %1.2f GB/s per process\n&quot;,
+                niter_tot, niter_tot / nt, t_toc / niter_tot, T_eff_wall)
+    end
+    # Save result
+    if do_visu &amp;&amp; me == 0
+        mkpath(output_dir)
+        save(joinpath(output_dir, &quot;convection.mp4&quot;), anim)
+    end
+    if save_to == &quot;pvd&quot; &amp;&amp; me == 0 vtk_save(pvd) end
+    T_local = Array(T)
+    finalize_global_grid(; finalize_MPI=finalize_MPI)
+    return (t_total = t_toc, niter_tot = niter_tot, t_it_wall = t_toc / niter_tot, T_eff_wall = T_eff_wall,
+            time = t, residual = residual, divergence = divergence, failed_steps = failed_steps,
+            converged = failed_steps == 0, wall_flux = wall_flux,
+            A_eff = A_eff, nprocs = nprocs, dims = dims, coords = coords, T = T_local)
+end</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../validation/">« Sample a convection run</a><a class="docs-footer-nextpage" href="../kernels_3d/">Staggered-grid kernels »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 16 December 2026 19:13">Wednesday 16 December 2026</span>. Using Julia version 1.12.7.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

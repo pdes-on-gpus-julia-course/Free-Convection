@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Sample a convection run · Free convection on GPUs</title><meta name="title" content="Sample a convection run · Free convection on GPUs"/><meta property="og:title" content="Sample a convection run · Free convection on GPUs"/><meta property="twitter:title" content="Sample a convection run · Free convection on GPUs"/><meta name="description" content="Documentation for Free convection on GPUs."/><meta property="og:description" content="Documentation for Free convection on GPUs."/><meta property="twitter:description" content="Documentation for Free convection on GPUs."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Free convection on GPUs</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../model/">Model</a></li><li><a class="tocitem" href="../../validation/">Validation</a></li><li><a class="tocitem" href="../../performance/">Performance</a></li><li><a class="tocitem" href="../../tolerance/">Solver tolerance</a></li><li><a class="tocitem" href="../../setup/">Running the code</a></li><li><a class="tocitem" href="../../results/">Data</a></li><li><span class="tocitem">Source code</span><ul><li><a class="tocitem" href="../run_convection/">Run the 3D model</a></li><li class="is-active"><a class="tocitem" href>Sample a convection run</a></li><li><a class="tocitem" href="../solver_mpi/">Multi-GPU solver</a></li><li><a class="tocitem" href="../kernels_3d/">Staggered-grid kernels</a></li><li><a class="tocitem" href="../numerics/">Time step and damping</a></li><li><a class="tocitem" href="../solver_xpu/">Single-device solver</a></li><li><a class="tocitem" href="../solver_mpi_baseline/">MPI baseline</a></li><li><a class="tocitem" href="../free_convection_2d/">2D convection</a></li><li><a class="tocitem" href="../free_convection_3d_cpu/">3D convection on the CPU</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Source code</a></li><li class="is-active"><a href>Sample a convection run</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Sample a convection run</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/pdes-on-gpus-julia-course/Free-Convection" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Sample-a-convection-run"><a class="docs-heading-anchor" href="#Sample-a-convection-run">Sample a convection run</a><a id="Sample-a-convection-run-1"></a><a class="docs-heading-anchor-permalink" href="#Sample-a-convection-run" title="Permalink"></a></h1><p><a href="../../">Project</a> · <a href="https://github.com/pdes-on-gpus-julia-course/Free-Convection/blob/main/examples/validation.jl">Julia source</a> · <a href="../../setup/">Run guide</a></p><pre><code class="language-julia hljs"># Single-rank diagnostic run. Execute from the repository root with
+# USE_GPU=true julia --project=. examples/validation.jl
+ENV[&quot;USE_VISU&quot;] = &quot;false&quot;
+include(joinpath(@__DIR__, &quot;..&quot;, &quot;src&quot;, &quot;solver_mpi.jl&quot;))
+
+# Measure both boundary gradients against conduction between the fixed T planes.
+@views function nusselt(T)
+    nx, ny, nz = size(T)
+    bottom = T[2:end-1, 1, 2:end-1] .- T[2:end-1, 2, 2:end-1]
+    top = T[2:end-1, end-1, 2:end-1] .- T[2:end-1, end, 2:end-1]
+    return (ny - 1) * (sum(bottom) + sum(top)) / (2 * (nx - 2) * (nz - 2))
+end
+
+# Average each staggered velocity component to interior cell centres before squaring.
+@views function rms_speed(vx, vy, vz)
+    u = (vx[2:end-2, 2:end-1, 2:end-1] .+ vx[3:end-1, 2:end-1, 2:end-1]) ./ 2
+    v = (vy[2:end-1, 2:end-2, 2:end-1] .+ vy[2:end-1, 3:end-1, 2:end-1]) ./ 2
+    w = (vz[2:end-1, 2:end-1, 2:end-2] .+ vz[2:end-1, 2:end-1, 3:end-1]) ./ 2
+    return sqrt((sum(abs2, u) + sum(abs2, v) + sum(abs2, w)) / length(u))
+end
+
+function validate(; nt=300)
+    nt &gt; 0 || throw(ArgumentError(&quot;NT must be positive&quot;))
+    nx, ny, nz = 96, 48, 48
+    out = joinpath(@__DIR__, &quot;..&quot;, &quot;out&quot;, &quot;validation&quot;)
+    mkpath(out)
+    # These diagnostics require the complete domain on one rank.
+    MPI.Init()
+    try
+        MPI.Comm_size(MPI.COMM_WORLD) == 1 || error(&quot;Run validation on one rank&quot;)
+        open(joinpath(out, &quot;diagnostics.csv&quot;), &quot;w&quot;) do io
+            println(io, &quot;step,time,Nu,Vrms,residual,divergence,Tmin,Tmax&quot;)
+            function observe(step, t, T, Vx, Vy, Vz, residual, divergence)
+                field = Array(T)
+                speed = rms_speed(Array(Vx), Array(Vy), Array(Vz))
+                lo, hi = extrema(field)
+                all(isfinite, (lo, hi, speed)) || error(&quot;Invalid state at step $step&quot;)
+                println(io, join((step, t, nusselt(field), speed, residual, divergence, lo, hi), &quot;,&quot;))
+                if step % 25 == 0
+                    flush(io)
+                    @printf(&quot;step %d   t %.4f   Nu %.3f   Vrms %.5f\n&quot;, step, t, nusselt(field), speed)
+                end
+            end
+            r = free_convection_3d(; nx, ny, nz, nt, do_visu=false, niter_debug=typemax(Int),
+                                   hide_comm=false, check_flux=true, on_stokes=observe, finalize_MPI=false)
+            r.converged || error(&quot;Stokes solve failed at $(r.failed_steps) steps&quot;)
+            iszero(r.wall_flux) || error(&quot;Insulated wall flux $(r.wall_flux)&quot;)
+            all(isfinite, r.T) || error(&quot;Non-finite final field&quot;)
+            # Preserve the original Float64 samples at cell centres, including the fixed planes.
+            centres(L, n) = range(-L/2 + L/(2n), step=L/n, length=n)
+            vtk_grid(joinpath(out, &quot;temperature&quot;), centres(20, nx), centres(10, ny), centres(10, nz)) do vtk
+                vtk[&quot;T&quot;] = r.T
+            end
+            open(joinpath(out, &quot;run.csv&quot;), &quot;w&quot;) do summary
+                println(summary, &quot;backend,nx,ny,nz,nt,time,Nu,wall_flux,failed_steps,iterations&quot;)
+                println(summary, join((USE_GPU ? &quot;CUDA&quot; : &quot;Threads&quot;, nx, ny, nz, nt, r.time,
+                                       nusselt(r.T), r.wall_flux, r.failed_steps, r.niter_tot), &quot;,&quot;))
+            end
+        end
+    finally
+        MPI.Finalize()
+    end
+end
+
+validate(nt=parse(Int, get(ENV, &quot;NT&quot;, &quot;300&quot;)))</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../run_convection/">« Run the 3D model</a><a class="docs-footer-nextpage" href="../solver_mpi/">Multi-GPU solver »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 16 December 2026 19:13">Wednesday 16 December 2026</span>. Using Julia version 1.12.7.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
