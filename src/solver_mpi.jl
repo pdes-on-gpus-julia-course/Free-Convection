@@ -112,7 +112,8 @@ end
     do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
     nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
     hide_comm=HIDE_COMM, profile=PROFILE, heating=:bottom, Hstar=0.0,
-    check_flux=false, on_stokes=nothing, output_dir=joinpath("out", "convection"))
+    check_flux=false, on_stokes=nothing, output_dir=joinpath("out", "convection"),
+    lx=20.0, ly=10.0, lz=10.0, Ra=1e6, T_init=nothing)
 
 Solve 3D free convection (Boussinesq equations) on an optionally multi-GPU grid using ImplicitGlobalGrid:
 a pseudo-transient Stokes solver for an isoviscous fluid with infinite Prandtl number in a rectangular three dimensional box $[-l_x/2,\, l_x/2] \times [-l_y/2,\, l_y/2] \times [-l_z/2,\, l_z/2]$.
@@ -160,7 +161,11 @@ $$
 
 - `check_flux` measures the largest absolute conductive flux on insulated faces before diffusion.
 - `on_stokes(step, t, T, Vx, Vy, Vz, residual, divergence)` observes each local state before
-  the temperature update, with the number of completed updates starting at zero.
+  the temperature update, with the number of completed updates starting at zero. Returning `:stop`
+  ends the time loop (used to run to a fixed physical time).
+- `lx, ly, lz` box size and `Ra` Rayleigh number (defaults 20, 10, 10 and $10^6$); $\kappa$ follows from `Ra`.
+- `T_init(x, y, z, dx, dy, dz)` replaces the noise initial condition; it gets the local cell-centre
+  coordinates as broadcastable arrays and returns the temperature (used by the verification scripts).
 
 # Returns
 
@@ -173,7 +178,8 @@ and `failed_steps` across the run. The optional `wall_flux` is global over all s
     do_visu=true, output_convergence=false, niter_debug=10, save_to="", do_benchmark=false,
     nout=20, nbench=100, finalize_MPI=true, noise_amp=0.5, noise_length=2.0,
     hide_comm=HIDE_COMM, profile=PROFILE, heating=:bottom, Hstar=0.0,
-    check_flux=false, on_stokes=nothing, output_dir=joinpath("out", "convection"))
+    check_flux=false, on_stokes=nothing, output_dir=joinpath("out", "convection"),
+    lx=20.0, ly=10.0, lz=10.0, Ra=1e6, T_init=nothing)
     # noise_amp: amplitude of the perturbation (in units of ΔT); noise_length: shortest wavelength of the smooth noise [m]
     # nout: write the .pvd/.vti output every nout physical time steps (and at the last step)
     # MPI / global grid (MPI is initialised only once, so the function can be called repeatedly)
@@ -197,10 +203,7 @@ and `failed_steps` across the run. The optional `wall_flux` is global over all s
     max_g(A) = MPI.Allreduce(maximum(abs, A), MPI.MAX, comm)
     sum_g(x) = MPI.Allreduce(x, MPI.SUM, comm)
     # physics
-    lx = 20.0                     # m
-    ly = 10.0                     # m
-    lz = 10.0                     # m
-    Ra = 1e6                      # Ra = ρgα * ΔT * ly^3  / λ_ρCp / η
+    # box size lx, ly, lz [m] and Ra = ρgα * ΔT * ly^3 / λ_ρCp / η are keywords
     ρgα = 1.0                      # hydrostatic gradient
     ΔT = 1.0                      # temperature anomaly
     η = 1.0                      # fluid viscosity
@@ -284,6 +287,10 @@ and `failed_steps` across the run. The optional `wall_flux` is global over all s
     if heating == :internal
         yc_b = yc_l .+ ly/2                                   # distance from the bottom
         T .+= -ΔT/2 .+ H_ρCp / (2λ_ρCp) .* (ly^2 .- yc_b.^2)
+    end
+    # custom initial temperature (verification runs) instead of the noise
+    if T_init !== nothing
+        T .= Data.Array(T_init(Array(xc_l), Array(yc_l), Array(zc_l), dx, dy, dz))
     end
     boundary_condition_T!(T, ΔT, coords, dims, insulated_bottom)
     # heat diffusion flux
@@ -428,8 +435,9 @@ and `failed_steps` across the run. The optional `wall_flux` is global over all s
             end
         end
         # Velocity and temperature correspond to the same physical time here.
-        if on_stokes !== nothing
-            on_stokes(it - 1, t, T, Vx, Vy, Vz, residual, divergence)
+        if on_stokes !== nothing && on_stokes(it - 1, t, T, Vx, Vy, Vz, residual, divergence) === :stop
+            nt = it
+            break
         end
         Δta = advection_dt(max_g(Vx) / dx, max_g(Vy) / dy, max_g(Vz) / dz)
         Δtd = min(dx, dy, dz)^2 / λ_ρCp / 6.1
