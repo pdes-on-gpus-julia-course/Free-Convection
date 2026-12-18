@@ -29,6 +29,39 @@ The bottom depends on the heating mode:
 The initial perturbation is a sum of 64 seeded plane waves evaluated in global coordinates, so it does not
 depend on the number of MPI processes. For internal heating it is added to the conductive profile.
 
+## Internal heating
+
+The Earth's mantle is to a large part heated from within, by the decay of uranium, thorium and potassium and by the slow cooling of the planet, while only a smaller part of the heat enters from the core, which is why the `internal` and `mixed` modes add a uniform heat source
+
+$$
+H = H^\star\,\frac{\kappa\,\Delta T}{l_y^2},
+$$
+
+where $\kappa\Delta T/l_y^2$ is the rate at which conduction changes temperatures by $\Delta T$ across the box, so the dimensionless $H^\star$ compares the heat produced inside with the heat conduction can carry away. With an insulating bottom the run starts from the conductive steady state, which follows from the heat equation with $\partial T/\partial t = 0$ and no $x$ and $z$ dependence, since the bottom is insulating and the heating is uniform,
+
+$$
+\kappa\,\frac{d^2 T}{d y'^2} = -H,
+$$
+
+and integrating twice with $\partial T/\partial y' = 0$ at the insulating bottom $y' = 0$ and $T = -\Delta T/2$ at the cold top $y' = l_y$ gives the parabola
+
+$$
+T_\mathrm{cond}(y') = -\frac{\Delta T}{2} + \frac{H}{2\kappa}\left(l_y^2 - y'^2\right), \qquad y' = y + l_y/2 \in [0, l_y],
+$$
+
+hottest at the bottom with a top–bottom difference of $H^\star\Delta T/2$. Without a hot bottom plate there is no imposed temperature difference driving the flow, so the governing parameter is the internal-heating Rayleigh number
+
+$$
+\mathrm{Ra}_H = \frac{\rho_0 g\alpha\, H\, l_y^5}{\eta\,\kappa^2} = H^\star\,\mathrm{Ra},
+$$
+
+which is $2\cdot10^6$ for the internal run with $H^\star = 2$ and $1.5\cdot10^7$ for the mixed run with $H^\star = 15$. The flow then changes character and is driven by cold downwellings falling off the top boundary layer instead of hot plumes rising from below, as found in 3D simulations at infinite Prandtl number with a fixed-temperature top and an insulating bottom by Parmentier et al. (1994) for Rayleigh numbers of $3\cdot10^6$ to $3\cdot10^7$. The classic theory for internally heated layers is Roberts (1967), and Schubert, Turcotte and Olson (2001) and Goluskin (2016) give overviews.
+
+- Roberts, P. H. (1967). Convection in horizontal layers with internal heat generation. Theory. *J. Fluid Mech.* 30, 33–49. [doi:10.1017/S0022112067001284](https://doi.org/10.1017/S0022112067001284)
+- Parmentier, E. M., Sotin, C. and Travis, B. J. (1994). Turbulent 3-D thermal convection in an infinite Prandtl number, volumetrically heated fluid. *Geophys. J. Int.* 116, 241–251. [doi:10.1111/j.1365-246X.1994.tb01795.x](https://doi.org/10.1111/j.1365-246X.1994.tb01795.x)
+- Schubert, G., Turcotte, D. L. and Olson, P. (2001). *Mantle Convection in the Earth and Planets.* Cambridge University Press. [doi:10.1017/CBO9780511612879](https://doi.org/10.1017/CBO9780511612879)
+- Goluskin, D. (2016). *Internally Heated Convection and Rayleigh–Bénard Convection.* Springer. [doi:10.1007/978-3-319-23941-5](https://doi.org/10.1007/978-3-319-23941-5)
+
 ## One time step
 
 Pressure and temperature live at cell centres and each velocity component on the faces normal to its axis.

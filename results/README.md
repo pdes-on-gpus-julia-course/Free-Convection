@@ -7,7 +7,7 @@
 | `weak_scaling/` | GH200 on Daint, 256³ per GPU, 1–16 GPUs | `plot_weak_scaling.jl` |
 | `tolerance/` | GH200, 64³, 300 steps per solver setting | `plot_tolerance.jl` |
 | `validation/` | 300-step run: time history, summary and final temperature field | `plot_validation.py` |
-| `verification/` | Rayleigh–Taylor growth rates (3 resolutions) and Blankenbach case 1a (32², 48², 64²) | `plot_verification.jl` |
+| `verification/` | Rayleigh–Taylor growth rates (3 resolutions), Blankenbach case 1a (32², 48², 64²) and onset of convection (4 resolutions) | `plot_verification.jl` |
 | `plumes/` | 1200-step run (RTX 5070 Ti, 13 min) used for the README figure | `plot_plumes.py` |
 
 The performance data were measured before the final solver fixes, see [doc/performance.md](../doc/performance.md).

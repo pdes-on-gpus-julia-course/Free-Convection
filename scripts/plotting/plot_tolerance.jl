@@ -28,7 +28,7 @@ get_col(r, c) = num(steps[c][rows(r)])
 tols    = sort(unique(last.(runs)))
 color(r)  = Makie.wong_colors()[findfirst(==(r[2]), tols)]
 style(r)  = r[1] == "Float32" ? :dash : :solid
-label(r)  = "$(r[1]), εtol = $(r[2])"
+label(r)  = L"%$(r[1]), $\varepsilon_\mathrm{tol} = 10^{%$(round(Int, log10(r[2])))}$"
 pos(x)    = ifelse.(x .> 0, x, NaN)                                  # log axes: hide exact zeros
 decades   = (10.0 .^ (-14:2), [rich("10", superscript(string(k))) for k in -14:2])  # ticks at integer powers of 10
 
@@ -36,14 +36,14 @@ vrms_ref, nu_ref = get_col(ref, "Vrms"), get_col(ref, "Nu")
 backend = uppercase(only(unique(summ["backend"])))
 
 fig1 = Figure(size=(1500, 520))
-ax_T  = Axis(fig1[1, 1]; xlabel="Completed temperature updates", ylabel="‖T − T_ref‖₂ / ‖T_ref‖₂", yscale=log10, yticks=decades, title="Temperature field")
-ax_V  = Axis(fig1[1, 2]; xlabel="Completed temperature updates", ylabel="|Vrms − Vrms_ref| / Vrms_ref", yscale=log10, yticks=decades, title="Vrms")
-ax_Nu = Axis(fig1[1, 3]; xlabel="Completed temperature updates", ylabel="|Nu − Nu_ref| / Nu_ref", yscale=log10, yticks=decades, title="Nusselt number")
+ax_T  = Axis(fig1[1, 1]; xlabel="Completed temperature updates", ylabel=L"\|T - T_\mathrm{ref}\|_2 / \|T_\mathrm{ref}\|_2", yscale=log10, yticks=decades, title="Temperature field")
+ax_V  = Axis(fig1[1, 2]; xlabel="Completed temperature updates", ylabel=L"|V_\mathrm{rms} - V_\mathrm{rms,ref}| / V_\mathrm{rms,ref}", yscale=log10, yticks=decades, title="RMS velocity")
+ax_Nu = Axis(fig1[1, 3]; xlabel="Completed temperature updates", ylabel=L"|\mathrm{Nu} - \mathrm{Nu}_\mathrm{ref}| / \mathrm{Nu}_\mathrm{ref}", yscale=log10, yticks=decades, title="Nusselt number")
 fig2 = Figure(size=(1400, 560))
 ax_w  = Axis(fig2[1, 1]; xlabel="Completed temperature updates", ylabel="wall time between samples [s]", yscale=log10,
              yticks=[0.02, 0.03, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10],
              title="Cost per sample ($backend, $(N)³)")
-ax_p  = Axis(fig2[1, 2]; xlabel="total wall time [s]", ylabel="‖T − T_ref‖₂ / ‖T_ref‖₂ at the last sample",
+ax_p  = Axis(fig2[1, 2]; xlabel="total wall time [s]", ylabel=L"$\|T - T_\mathrm{ref}\|_2 / \|T_\mathrm{ref}\|_2$ at the last sample",
              xscale=log10, yscale=log10, xticks=[2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000],
              yticks=decades, title="Accuracy vs. cost")
 
@@ -69,7 +69,8 @@ for prec in ("Float64", "Float32")
                   marker=f32 ? :utriangle : :circle, markersize=16,
                   markercolor=[color((prec, num(summ["tol"])[i])) for i in idx])
     for (k, i) in enumerate(idx)   # Float64 labels left of the point, Float32 above-right: both sides of a falling line stay free
-        text!(ax_p, ws[i], e[k]; text="εtol = $(num(summ["tol"])[i]), $(round(Int, its[i])) it/step", fontsize=13,
+        p10 = round(Int, log10(num(summ["tol"])[i]))
+        text!(ax_p, ws[i], e[k]; text=L"$\varepsilon_\mathrm{tol} = 10^{%$(p10)}$, %$(round(Int, its[i])) it/step", fontsize=13,
               align=f32 ? (:left, :bottom) : (:right, :center), offset=f32 ? (10, 6) : (-12, 0))
     end
 end

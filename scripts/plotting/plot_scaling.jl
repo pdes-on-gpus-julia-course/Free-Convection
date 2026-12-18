@@ -6,12 +6,12 @@ files  = filter(f -> startswith(f, "scaling_") && endswith(f, ".csv"), readdir(r
 isempty(files) && error("No scaling_*.csv in $resdir")
 
 fig1 = Figure(size=(800, 560))
-ax1  = Axis(fig1[1, 1]; xlabel="grid size n (n³ cells)", ylabel="T_eff [GB/s]",
+ax1  = Axis(fig1[1, 1]; xlabel=L"grid size $n$ ($n^3$ cells)", ylabel=L"$T_\mathrm{eff}$ [GB/s]",
             xscale=log2, title="Effective memory throughput")
 fig2 = Figure(size=(1200, 520))
-ax2a = Axis(fig2[1, 1]; xlabel="grid size n (n³ cells)", ylabel="time per inner iteration [s]",
+ax2a = Axis(fig2[1, 1]; xlabel=L"grid size $n$ ($n^3$ cells)", ylabel="time per inner iteration [s]",
             xscale=log2, yscale=log10, title="Time per iteration")
-ax2b = Axis(fig2[1, 2]; xlabel="grid size n (n³ cells)", ylabel="total run time [s]",
+ax2b = Axis(fig2[1, 2]; xlabel=L"grid size $n$ ($n^3$ cells)", ylabel="total run time [s]",
             xscale=log2, yscale=log10, title="Total run time (time loop)")
 
 for (k, f) in enumerate(sort(files))

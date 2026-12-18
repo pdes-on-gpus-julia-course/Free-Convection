@@ -22,9 +22,9 @@ Te    = [pick("T_eff_GBs", v, n) for n in ns for v in vars]
 Tk    = [pick("T_kern_GBs", v, n) for n in ns for v in vars]
 
 fig = Figure(size=(1200, 520))
-axt = Axis(fig[1, 1]; xlabel="grid size n (n³ cells)", ylabel="time per inner iteration [ms]",
+axt = Axis(fig[1, 1]; xlabel=L"grid size $n$ ($n^3$ cells)", ylabel="time per inner iteration [ms]",
            title="Time per iteration ($(d["device"][1]))", xticks=(1:length(ns), string.(ns)))
-axT = Axis(fig[1, 2]; xlabel="grid size n (n³ cells)", ylabel="throughput [GB/s]",
+axT = Axis(fig[1, 2]; xlabel=L"grid size $n$ ($n^3$ cells)", ylabel="throughput [GB/s]",
            title="Effective memory throughput", xticks=(1:length(ns), string.(ns)))
 barplot!(axt, xs, 1e3 .* t; dodge=dodge, color=cols[dodge],
          bar_labels=[@sprintf("%.2f", 1e3 * v) for v in t], label_size=14)
