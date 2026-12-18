@@ -49,6 +49,14 @@ function rewrite_link(target, page_repo, page_site)
     return replace(rel, '\\' => '/') * frag
 end
 
+# $x$ (GitHub) -> ``x`` (Documenter), leaving code spans and escaped \$ alone
+function inline_math(line)
+    parts = split(line, r"`+[^`]*`+"; keepempty=true)
+    codes = [m.match for m in eachmatch(r"`+[^`]*`+", line)]
+    parts = [replace(p, r"(?<![\\$])\$(?!\$)([^$\n]+?)(?<!\\)\$(?!\$)" => s"``\1``") for p in parts]
+    return join([isodd(i) ? parts[(i + 1) ÷ 2] : codes[i ÷ 2] for i in 1:(length(parts) + length(codes))])
+end
+
 function convert_page(text, page_repo, page_site)
     out = String[]
     fence = ""
@@ -66,6 +74,11 @@ function convert_page(text, page_repo, page_site)
             push!(out, in_math ? "```" : "```math"); in_math = !in_math; continue
         end
         in_math && (push!(out, line); continue)
+        m = match(r"^\s*\$\$(.+)\$\$\s*$", line)                    # display math on one line
+        if m !== nothing
+            append!(out, ["```math", m.captures[1], "```"]); continue
+        end
+        line = inline_math(line)
         # <img src=".." alt=".."> (inside <p align=center>) -> Markdown images; <em> captions -> italics
         line = replace(line, r"<img src=\"([^\"]+)\"[^>]*?alt=\"([^\"]*)\"[^>]*>" => s"![\2](\1)")
         had_img = occursin("![", line) && occursin("<p", line)

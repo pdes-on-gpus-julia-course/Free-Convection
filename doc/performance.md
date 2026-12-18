@@ -29,6 +29,14 @@ Cubic grids on an RTX 5070 Ti (16 GB) and a GH200 (120 GB, Alps/Daint), Stokes t
 Throughput levels off near 300 GB/s on the RTX 5070 Ti and 950 GB/s on the GH200. At 256³ the GH200 is about
 three times faster.
 
+For comparison, a 3D memory-copy kernel (`memcopy_kp_3d!`, 512³, block size 32 × 4 × 4) reaches
+$T_\mathrm{peak} = 2897$ GB/s on one GH200 on Daint, measured in homework 5 of the course. At 256³ the solver's
+$T_\mathrm{eff} = 933$–$957$ GB/s is therefore about 33 % of $T_\mathrm{peak}$. This fraction is low because $A_\mathrm{eff}$
+only counts the minimal traffic of 14 values per cell: the fused kernels read and write about 38 values per cell and
+iteration (see the fusion section below), so the real traffic is about $38/14 \approx 2.7$ times larger, roughly
+2.6 TB/s or 90 % of $T_\mathrm{peak}$. The iteration is close to the memory limit, and a higher $T_\mathrm{eff}$ would
+need fewer stored intermediate arrays, e.g. computing the stresses in registers instead of storing them.
+
 ## Kernel fusion
 
 We compared the iteration before and after fusion on the GH200

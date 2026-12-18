@@ -78,6 +78,8 @@ julia --project=test/e2e -e 'using MPI; run(`$(MPI.mpiexec()) -n 2 $(Base.julia_
 
 On a CUDA machine, `julia --project=. test/smoke_gpu.jl` checks the GPU solver against the same reference.
 
+What each test checks is described in [validation.md](validation.md), together with the commands for the two benchmark verifications.
+
 ## Documentation
 
 The pages in `doc/md/` are generated from the source files with Literate.jl. After changing a source file run

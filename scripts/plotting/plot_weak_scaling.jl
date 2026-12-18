@@ -24,9 +24,9 @@ end
 
 function plot_weak_scaling(data, filename)
     fig = Figure(size=(1150, 510))
-    axE = Axis(fig[1, 1]; ylabel="Weak scaling efficiency  t(1) / t(N)",
+    axE = Axis(fig[1, 1]; ylabel=L"Weak scaling efficiency $t(1) / t(N)$",
                title="Stokes iteration including halo exchange", xscale=log2)
-    axT = Axis(fig[1, 2]; ylabel="T_eff per GPU [GB/s]",
+    axT = Axis(fig[1, 2]; ylabel=L"$T_\mathrm{eff}$ per GPU [GB/s]",
                title="Effective memory throughput", xscale=log2)
     styles = Dict(:baseline => ("Baseline", 1, :circle, :solid),
                   :nohide   => ("Smooth, no hiding", 2, :rect, :dash),

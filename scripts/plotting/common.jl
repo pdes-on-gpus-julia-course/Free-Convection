@@ -1,6 +1,9 @@
 # Shared by the four plotting scripts. The archive is read-only.
 using CairoMakie
 
+# LaTeX fonts (Computer Modern) for all text; math in labels uses L"..." strings
+set_theme!(theme_latexfonts())
+
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const RESULTS = get(ENV, "RESULTS_DIR", joinpath(ROOT, "results"))
 const FIGURES = get(ENV, "FIGURES_DIR", joinpath(ROOT, "out", "figures"))
